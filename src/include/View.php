@@ -45,7 +45,7 @@ final class View
 
     private static function lastResult(array $device, ?array $result): string
     {
-        if (!empty($device['gone'])) {
+        if (Push::isGone($device, $result)) {
             return t('gone');
         }
         if ($result === null) {
@@ -64,7 +64,11 @@ final class View
     public static function tile(): string
     {
         $status = self::status();
-        $phones = count(array_filter(Push::devices(), fn (array $device): bool => empty($device['gone'])));
+        $results = Push::results();
+        $phones = 0;
+        foreach (Push::devices() as $id => $device) {
+            $phones += Push::isGone($device, $results[$id] ?? null) ? 0 : 1;
+        }
         $rows = '<span class="w36">' . t('phones') . "</span><span>$phones</span><br>";
         foreach (self::functions($status) as $name => [$state]) {
             if ($state !== 'off' && $state !== 'unavailable') {
@@ -103,7 +107,7 @@ final class View
             foreach ($devices as $id => $device) {
                 $html .= '<tr><td>' . $e((string)$device['name']) . '</td><td>' . t($device['level']) . '</td><td>'
                     . self::lastResult($device, $results[$id] ?? null) . '</td><td>'
-                    . (empty($device['gone']) ? $button('test', 'test', ['id' => (string)$id]) : '')
+                    . (!Push::isGone($device, $results[$id] ?? null) ? $button('test', 'test', ['id' => (string)$id]) : '')
                     . $button('remove', 'remove', ['id' => (string)$id]) . '</td></tr>';
             }
             $html .= '</tbody></table>';
@@ -125,7 +129,7 @@ final class View
             if ($name === 'push' && $state !== 'off') {
                 $missing = array_keys(array_filter(agentLevels(), fn (bool $on): bool => !$on));
                 if ($missing && count($missing) < count(LEVELS)) {
-                    $note = t('agents_some', implode(', ', array_map(
+                    $note .= ' ' . t('agents_some', implode(', ', array_map(
                         fn (string $level): string => html_entity_decode(t($level), ENT_QUOTES, 'UTF-8'),
                         $missing
                     )));
@@ -143,7 +147,7 @@ final class View
         }
         $html .= '</tbody></table>';
         $errors = [];
-        foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'crypto', 'internal', 'gone', 'retry'] as $key) {
+        foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'boot_missing', 'crypto', 'internal', 'gone', 'retry'] as $key) {
             $errors[$key] = html_entity_decode(t($key), ENT_QUOTES, 'UTF-8');
         }
         $config = json_encode([

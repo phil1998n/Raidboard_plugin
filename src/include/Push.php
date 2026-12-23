@@ -12,8 +12,6 @@ require_once __DIR__ . '/WebPush.php';
 /** Registered phones and the queue of messages that still have to be delivered. */
 final class Push
 {
-    private const VAPID_FILE = CONFIG_DIR . '/vapid.json';
-    private const DEVICES_FILE = CONFIG_DIR . '/devices.json';
     private const RESULTS_FILE = RUN_DIR . '/results.json';
     private const QUEUE_DIR = RUN_DIR . '/queue';
     public const MAX_DEVICES = 10;
@@ -21,32 +19,33 @@ final class Push
     private const MAX_AGE = 86400;
     private const RUN_SECONDS = 90;
 
-    /** The server's own key pair. Replacing it would cut off every phone, so it is never done silently. */
-    public static function vapid(): array
+    /** The server's own key pair, or null as long as no phone has asked for it. */
+    public static function vapid(bool $orCopy = false): ?array
     {
-        $read = function (): ?array {
-            $key = readJson(self::VAPID_FILE);
-            if ($key !== null && (!is_string($key['private'] ?? null) || !is_string($key['public'] ?? null))) {
-                throw new Failure('damaged', 'vapid.json');
-            }
-            return $key;
-        };
-        return $read() ?? withLock('config', function () use ($read): array {
-            if ($key = $read()) {
+        $key = stored('vapid.json', $orCopy);
+        if ($key !== null && (!is_string($key['private'] ?? null) || !is_string($key['public'] ?? null))) {
+            throw new Failure('damaged', 'vapid.json');
+        }
+        return $key;
+    }
+
+    /** Creates the key pair once. Replacing it would cut off every phone, so that never happens silently. */
+    public static function ensureKey(): array
+    {
+        return self::vapid() ?? withLock('config', function (): array {
+            if ($key = self::vapid()) {
                 return $key;
             }
             $key = WebPush::createKey();
-            ensureDir(CONFIG_DIR);
-            writeJson(self::VAPID_FILE, $key);
+            store('vapid.json', $key);
             return $key;
         });
     }
 
-    /** @return array<string, array> phones by id */
-    public static function devices(): array
+    /** @return array<array> phones by id. PHP turns ids made of digits into numbers, so cast them before use. */
+    public static function devices(bool $orCopy = false): array
     {
-        $stored = readJson(self::DEVICES_FILE) ?? [];
-        return array_filter($stored, fn ($device) => is_array($device)
+        return array_filter(stored('devices.json', $orCopy) ?? [], fn ($device) => is_array($device)
             && is_string($device['endpoint'] ?? null) && is_string($device['p256dh'] ?? null)
             && is_string($device['auth'] ?? null) && isset(LEVELS[$device['level'] ?? '']));
     }
@@ -57,8 +56,7 @@ final class Push
             $before = self::devices();
             $after = $change($before);
             if ($after !== $before) {
-                ensureDir(CONFIG_DIR);
-                writeJson(self::DEVICES_FILE, $after);
+                store('devices.json', $after);
             }
         });
     }
@@ -98,7 +96,7 @@ final class Push
             'added' => time(),
             'gone' => false,
         ];
-        self::vapid();
+        self::ensureKey();
         self::changeDevices(function (array $devices) use ($id, $device): array {
             if (!isset($devices[$id]) && count($devices) >= self::MAX_DEVICES) {
                 throw new Failure('too_many');
@@ -137,12 +135,24 @@ final class Push
         }
     }
 
+    /** Only for display. It must never hold up a delivery or a change, so problems are logged and that is all. */
     private static function saveResults(array $changes): void
     {
-        withLock('results', function () use ($changes): void {
-            $results = array_filter(array_replace(self::results(), $changes), 'is_array');
-            writeJson(self::RESULTS_FILE, $results);
-        });
+        try {
+            withLock('results', function () use ($changes): void {
+                $results = array_filter(array_replace(self::results(), $changes), 'is_array');
+                writeJson(self::RESULTS_FILE, $results);
+            });
+        } catch (\Throwable $e) {
+            logLine('result not saved: ' . $e->getMessage());
+        }
+    }
+
+    /** The push service has signed the phone off. Counts even if the boot drive could not store it. */
+    public static function isGone(array $device, ?array $result): bool
+    {
+        return !empty($device['gone'])
+            || (($result['outcome'] ?? '') === 'gone' && (int)$result['time'] >= (int)($device['added'] ?? 0));
     }
 
     /** Unraid's texts can hold simple HTML. The phone gets plain text. */
@@ -187,8 +197,13 @@ final class Push
             return 0;
         }
         $message = self::message($fields);
-        $targets = array_keys(array_filter(self::devices(), fn (array $device): bool =>
-            empty($device['gone']) && LEVELS[$message['level']] >= LEVELS[$device['level']]));
+        $results = self::results();
+        $targets = [];
+        foreach (self::devices(true) as $id => $device) {
+            if (!self::isGone($device, $results[$id] ?? null) && LEVELS[$message['level']] >= LEVELS[$device['level']]) {
+                $targets[] = (string)$id;
+            }
+        }
         if (!$targets) {
             return 0;
         }
@@ -223,7 +238,13 @@ final class Push
                     if (time() >= $deadline) {
                         break;
                     }
-                    self::deliverFile($file, $deadline);
+                    try {
+                        self::deliverFile($file, $deadline);
+                    } catch (\Throwable $e) {
+                        // One bad message must not block the ones behind it.
+                        @unlink($file);
+                        logLine('message dropped: ' . $e->getMessage());
+                    }
                 }
                 return true;
             }, false);
@@ -261,15 +282,21 @@ final class Push
             @unlink($file);
             return;
         }
-        if ((int)$item['next'] > time()) {
+        if (!settings()['push']) {
+            @unlink($file);
             return;
         }
-        $vapid = self::vapid();
-        $devices = self::devices();
+        if ((int)($item['next'] ?? 0) > time()) {
+            return;
+        }
+        $vapid = self::vapid(true) ?? throw new Failure('damaged', 'no key');
+        $devices = self::devices(true);
+        $results = self::results();
         $again = [];
         foreach ($targets as $id) {
+            $id = (string)$id;
             $device = $devices[$id] ?? null;
-            if ($device === null || !empty($device['gone'])) {
+            if ($device === null || self::isGone($device, $results[$id] ?? null)) {
                 continue;
             }
             if (time() >= $deadline) {
@@ -285,7 +312,7 @@ final class Push
             return;
         }
         $item['targets'] = $again;
-        $item['attempts'] = (int)$item['attempts'] + 1;
+        $item['attempts'] = (int)($item['attempts'] ?? 0) + 1;
         $item['next'] = time() + min(3600, 60 * 2 ** min(6, $item['attempts'] - 1));
         try {
             writeJson($file, $item, 0600, RUN_DIR);
@@ -310,20 +337,24 @@ final class Push
                 $status === 0 || $status === 401 || $status === 429 || $status >= 500 => 'retry',
                 default => 'failed',
             };
-        } catch (Failure $e) {
+        } catch (\Throwable $e) {
             $outcome = 'failed';
             logLine("message to $id failed: " . $e->getMessage());
         }
         self::saveResults([$id => ['time' => time(), 'outcome' => $outcome, 'status' => $status]]);
         if ($outcome === 'gone') {
-            self::changeDevices(function (array $devices) use ($id, $device): array {
-                // Leave it alone if the phone registered again in the meantime.
-                if (($devices[$id]['endpoint'] ?? null) === $device['endpoint']) {
-                    $devices[$id]['gone'] = true;
-                }
-                return $devices;
-            });
             logLine("phone $id no longer accepts messages");
+            try {
+                self::changeDevices(function (array $devices) use ($id, $device): array {
+                    // Leave it alone if the phone registered again in the meantime.
+                    if (($devices[$id]['endpoint'] ?? null) === $device['endpoint']) {
+                        $devices[$id]['gone'] = true;
+                    }
+                    return $devices;
+                });
+            } catch (\Throwable $e) {
+                logLine('that could not be stored: ' . $e->getMessage());
+            }
         } elseif ($outcome === 'failed') {
             logLine("push service refused message to $id with status $status");
         }
@@ -338,6 +369,6 @@ final class Push
             'event' => 'Raidboard', 'subject' => 'Raidboard', 'description' => 'Test', 'importance' => 'normal',
         ]);
         $message['test'] = true;
-        return self::deliverTo($id, $device, $message, self::vapid());
+        return self::deliverTo($id, $device, $message, self::ensureKey());
     }
 }

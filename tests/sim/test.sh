@@ -9,7 +9,7 @@ post() { curl -s -b "$cj" -d "csrf_token=$token&raidboard_token=$token" "${@}" "
 status() { sh 'cat /var/log/raidboard.json'; }
 j() { status | jq -e "$1"; }
 clear_push() { sh 'rm -f /tmp/push/*.json /var/run/raidboard/queue/*'; }
-phone() { local keys; keys=$(inside php /sim/phone.php new "$1"); post -d "action=register&client=$1-client-0123456789&name=$2&level=${3:-normal}&ref=srv1&endpoint=https://fcm.googleapis.com/fcm/send/$1&$keys"; }
+phone() { local keys client=$1-client-0123456789; [[ $1 == N ]] && client=client-0123456789-3334; keys=$(inside php /sim/phone.php new "$1"); post -d "action=register&client=$client&name=$2&level=${3:-normal}&ref=srv1&endpoint=https://fcm.googleapis.com/fcm/send/$1&$keys"; }
 notify() { sh "/usr/local/emhttp/webGui/scripts/notify $1"; }
 collect() { inside php -q /usr/local/emhttp/plugins/raidboard/scripts/collect; }
 dash() { curl -s -b "$cj" "$url/Dashboard"; }
@@ -38,6 +38,8 @@ ok "own token check works too" "[[ \$(curl -s -b $cj -d 'csrf_token=$token&actio
 ok "GET changes nothing" "curl -s -b $cj '$url/plugins/raidboard/include/action.php?action=setting' | grep -q method"
 ok "scripts do nothing when opened in the browser" "[[ -z \$(curl -s -b $cj $url/plugins/raidboard/include/Push.php) ]]"
 ok "push still on" "j '.features.push.state != \"off\"'"
+
+ok "key only when asked for" "j '.push.key == null' && post -d action=key | jq -e '.key | length == 87' && j '.push.key | length == 87'"
 
 echo "== phones"
 sh 'sed "s/^normal=.*/normal=\"5\"/;s/^warning=.*/warning=\"5\"/;s/^alert=.*/alert=\"5\"/" /usr/local/emhttp/plugins/dynamix/default.cfg > /boot/config/plugins/dynamix/dynamix.cfg'
@@ -85,6 +87,29 @@ ok "signed-off phone is marked" "j '[.push.devices[] | select(.state == \"gone\"
 clear_push; sh 'echo 201 > /tmp/push/status'; notify "-e E -s S6 -d D -i warning"; sleep 1
 ok "and gets nothing more" "[[ -z \$(sh 'ls /tmp/push/*.json 2>/dev/null') ]]"
 ok "until it registers again" "phone A Pixel | jq -e .ok && collect && j '[.push.devices[] | select(.state == \"gone\")] | length == 0'"
+ok "phone whose id has only digits" "phone N Digits | jq -e '.id | test(\"^[0-9]+$\")'"
+clear_push; notify "-e E -s D1 -d D -i alert"; notify "-e E2 -s D2 -d D -i alert"; sleep 2; collect
+ok "all phones get both messages, each once" "[[ \$(sh 'ls /tmp/push/*.json | wc -l') == 6 && -z \$(sh 'ls /var/run/raidboard/queue') ]]"
+ok "it can be tested and removed" "post -d 'action=test&client=client-0123456789-3334' | jq -e '.outcome == \"sent\"' && page | grep -q Digits && post -d 'action=remove&client=client-0123456789-3334' | jq -e .ok"
+clear_push; sh 'echo 503 > /tmp/push/status'; notify "-e E -s P1 -d D -i alert"; sleep 1; post -d 'action=setting&name=push&value=0' >/dev/null
+sh 'echo 201 > /tmp/push/status; rm -f /tmp/push/*.json; sed -i "s/\"next\":[0-9]*/\"next\":0/" /var/run/raidboard/queue/*.json'; collect
+ok "switched off: waiting messages are dropped" "[[ -z \$(sh 'ls /tmp/push/*.json /var/run/raidboard/queue 2>/dev/null | grep json') ]]"
+post -d 'action=setting&name=push&value=1' >/dev/null
+
+echo "== boot drive"
+sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'
+clear_push; sh 'echo 410 > /tmp/push/status-A'; for i in 1 2 3; do notify "-e R$i -s S -d D -i alert"; sleep 0.3; done; sleep 2; collect
+ok "read-only: the other phone gets everything" "[[ \$(inside php /sim/phone.php read | grep -c '^B') == 3 && \$(inside php /sim/phone.php read | grep -c '^A') == 1 ]]"
+ok "read-only: is reported" "j '.features.push.reason == \"boot_readonly\" and ([.push.devices[] | select(.state == \"gone\")] | length == 1)'"
+ok "read-only: changes fail visibly" "phone A Pixel | grep -q storage"
+sh 'umount /boot/config; rm /tmp/push/status-A'; phone A Pixel >/dev/null
+clear_push; sh 'mv /boot/config /boot/away; mkdir /boot/config'
+sh 'EVENT=M SUBJECT=S DESCRIPTION=D IMPORTANCE=alert bash /usr/local/emhttp/plugins/raidboard/scripts/agent.sh'; sleep 2; collect
+ok "missing: messages still arrive" "[[ \$(sh 'ls /tmp/push/*.json | wc -l') == 2 ]]"
+ok "missing: is reported, no new key, nothing written" "j '.features.push.reason == \"boot_missing\" and .push == null' && ! sh 'ls -A /boot/config | grep .'"
+ok "missing: changes fail visibly" "phone C x | grep -q boot_missing"
+sh 'rmdir /boot/config; mv /boot/away /boot/config'; collect
+ok "back again: everything as before" "j '.features.push.state == \"ok\" and (.push.devices | length) == 2'"
 ok "test message" "post -d 'action=test&client=A-client-0123456789' | jq -e '.outcome == \"sent\"'"
 
 echo "== values"

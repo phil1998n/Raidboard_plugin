@@ -17,6 +17,6 @@ Please do not report security problems in a public issue. Use [private vulnerabi
 ## Known limits
 
 - Unraid runs every plugin with root rights. Install only the file from this repository.
-- The private push key and the addresses of the phones are on the boot drive (`/boot/config/plugins/raidboard`). Do not share the boot drive in the network. Someone with these files could send messages to the phones, but not read any.
+- The private push key and the addresses of the phones are on the boot drive (`/boot/config/plugins/raidboard`). Backups of the boot drive contain them too. Do not share the drive in the network and keep its backups private. Someone with these files could send messages to the phones, but not read any.
 - If you lose a phone, remove it under *Settings → Raidboard* and delete its API key.
 - A server that has failed completely cannot send a message.

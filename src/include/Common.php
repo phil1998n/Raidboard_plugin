@@ -97,6 +97,65 @@ function readJson(string $path, int $maxBytes = 262144): ?array
     return $data;
 }
 
+/** The boot drive can drop out while the server keeps running. Then its folders are gone. */
+function bootDriveThere(): bool
+{
+    clearstatcache(true);
+    return is_dir(dirname(CONFIG_DIR));
+}
+
+function ensureConfigDir(): void
+{
+    if (!bootDriveThere()) {
+        throw new Failure('boot_missing');
+    }
+    ensureDir(CONFIG_DIR);
+}
+
+/**
+ * Reads one of the plugin's own files from the boot drive and keeps a copy in memory.
+ * With $orCopy = true the copy steps in when the drive or the file cannot be read.
+ */
+function stored(string $name, bool $orCopy = false): ?array
+{
+    $copy = RUN_DIR . "/copy-$name";
+    try {
+        $data = readJson(CONFIG_DIR . "/$name");
+        if ($data === null && !bootDriveThere()) {
+            throw new Failure('boot_missing');
+        }
+    } catch (Failure $e) {
+        if ($orCopy && ($data = readJson($copy)) !== null) {
+            return $data;
+        }
+        throw $e;
+    }
+    keepCopy($name, $data);
+    return $data;
+}
+
+function keepCopy(string $name, ?array $data): void
+{
+    $copy = RUN_DIR . "/copy-$name";
+    try {
+        if ($data === null) {
+            @unlink($copy);
+        } elseif (@file_get_contents($copy) !== encodeJson($data) . "\n") {
+            ensureDir(RUN_DIR);
+            writeJson($copy, $data);
+        }
+    } catch (\Throwable) {
+        @unlink($copy); // no copy is better than an old one
+    }
+}
+
+function store(string $name, array $data): void
+{
+    ensureConfigDir();
+    writeJson(CONFIG_DIR . "/$name", $data);
+    keepCopy($name, $data);
+}
+
 /** Runs $work while holding a lock. With $wait = false it returns null if the lock is taken. */
 function withLock(string $name, callable $work, bool $wait = true): mixed
 {
@@ -170,7 +229,7 @@ function agentLevels(): array
 function settings(): array
 {
     try {
-        $stored = readJson(CONFIG_DIR . '/settings.json') ?? [];
+        $stored = stored('settings.json', true) ?? [];
     } catch (Failure) {
         $stored = [];
     }
@@ -189,8 +248,7 @@ function saveSetting(string $name, bool $value): void
         }
         if ($settings[$name] !== $value) {
             $settings[$name] = $value;
-            ensureDir(CONFIG_DIR);
-            writeJson(CONFIG_DIR . '/settings.json', $settings);
+            store('settings.json', $settings);
         }
     });
 }

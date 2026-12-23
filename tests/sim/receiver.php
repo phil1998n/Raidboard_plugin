@@ -1,5 +1,6 @@
 <?php // Records what the plugin sends.
-$status = (int)file_get_contents('/tmp/push/status');
+$own = '/tmp/push/status-' . basename($_SERVER['REQUEST_URI']);
+$status = (int)file_get_contents(is_file($own) ? $own : '/tmp/push/status');
 file_put_contents('/tmp/push/' . sprintf('%d-%s.json', (int)(microtime(true) * 1e6), bin2hex(random_bytes(2))) , json_encode([
     'path' => $_SERVER['REQUEST_URI'], 'status' => $status, 'auth' => $_SERVER['HTTP_AUTHORIZATION'] ?? '',
     'encoding' => $_SERVER['HTTP_CONTENT_ENCODING'] ?? '', 'ttl' => $_SERVER['HTTP_TTL'] ?? '', 'urgency' => $_SERVER['HTTP_URGENCY'] ?? '',

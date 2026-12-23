@@ -34,6 +34,9 @@ try {
     $field = fn (string $name): string => is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
     $result = ['ok' => true];
     switch ($field('action')) {
+        case 'key':
+            $result['key'] = Push::ensureKey()['public'];
+            break;
         case 'register':
             $result['id'] = Push::register($_POST);
             break;

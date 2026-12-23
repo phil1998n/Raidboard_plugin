@@ -83,15 +83,19 @@ final class Collector
         foreach (Push::devices() as $id => $device) {
             $devices[] = [
                 'id' => (string)$id,
-                'state' => empty($device['gone']) ? 'active' : 'gone',
+                'state' => Push::isGone($device, $results[$id] ?? null) ? 'gone' : 'active',
                 'level' => $device['level'],
                 'last' => $results[$id] ?? null,
             ];
         }
         // Without this switch in Unraid's own settings no message ever reaches the plugin.
         $levels = agentLevels();
-        $state = in_array(true, $levels, true) ? ['state' => 'ok'] : ['state' => 'blocked', 'reason' => 'agents_off'];
-        return [$state, ['key' => $vapid['public'], 'levels' => $levels, 'devices' => $devices]];
+        $state = match (true) {
+            !in_array(true, $levels, true) => ['state' => 'blocked', 'reason' => 'agents_off'],
+            !is_writable(dirname(CONFIG_DIR)) => ['state' => 'ok', 'reason' => 'boot_readonly'],
+            default => ['state' => 'ok'],
+        };
+        return [$state, ['key' => $vapid['public'] ?? null, 'levels' => $levels, 'devices' => $devices]];
     }
 
     private static function smart(): array
