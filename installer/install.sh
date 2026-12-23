@@ -12,6 +12,13 @@ fail() {
   exit 1
 }
 
+# Unraid tells plugins apart only by the name of the file, and it looks for the schedule
+# under that name. The plugin manager calls this script /tmp/inline<n>-<name of the file>.sh.
+name=${0##*/}
+if [[ $name =~ ^inline[0-9]*-(.*)\.sh$ && ${BASH_REMATCH[1]} != raidboard ]]; then
+  fail "the file must be named raidboard.plg, please rename it and install it again"
+fi
+
 cd "$staging" || fail "files are missing"
 sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
 @SUMS@
@@ -34,6 +41,17 @@ if ! mv "$staging" "$live"; then
   fail "the new version cannot be put in place"
 fi
 rm -rf "$old"
+
+# Up to 2026.12.24a a renamed file became a second entry for the same plugin.
+# Removing that entry by hand would delete the files and settings of this one.
+for file in /boot/config/plugins/*.plg; do
+  name=${file##*/}
+  [[ $name == raidboard.plg ]] && continue
+  if grep -m1 '^<PLUGIN ' "$file" 2>/dev/null | grep -qF '<PLUGIN name="raidboard" author="Philipp Niebler"'; then
+    rm -f "/var/log/plugins/$name" "/tmp/plugins/$name" "$file"
+    echo "Raidboard: the second entry $name is gone."
+  fi
+done
 
 # Write to the boot drive only when something changed.
 put() { cmp -s "$1" "$2" || cp "$1" "$2"; }

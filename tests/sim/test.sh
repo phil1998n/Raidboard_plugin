@@ -22,6 +22,9 @@ sh 'find /usr/local/emhttp /boot /etc -type f | grep -v -e /etc/hosts | sort | x
 docker cp -q "$plg" "$n:/tmp/raidboard.plg"
 
 echo "== install"
+sh 'cp /tmp/raidboard.plg "/tmp/raidboard (1).plg"'
+ok "a renamed file is refused" "inside plugin install '/tmp/raidboard (1).plg' | grep -q 'must be named raidboard.plg'"
+ok "and changes nothing" "sh 'sha256sum --quiet -c /tmp/before; ls /usr/local/emhttp/plugins/raidboard /boot/config/plugins/raidboard /var/log/plugins/raidboard*' 2>/dev/null | wc -l | grep -qx 0"
 ok "installs through Unraid's plugin manager" "inside plugin install /tmp/raidboard.plg | tee /tmp/install-$v | grep -q 'raidboard.plg installed'"
 sleep 3
 ok "schedule is active on the first install" "sh 'grep -q raidboard/scripts/collect /etc/cron.d/root'"
@@ -237,8 +240,13 @@ echo "== update, start, remove"
 sed '/^<PLUGIN/s/version="[0-9.a-z]*"/version="2027.01.01"/' "$plg" > /tmp/new-$v.plg
 sed "/^<PLUGIN/s/version=\"[0-9.a-z]*\"/version=\"2027.01.02\"/; s/Raidboard notification agent/Raidboard notification AGENT/" "$plg" > /tmp/bad-$v.plg
 docker cp -q /tmp/new-$v.plg "$n:/tmp/plugins/raidboard.plg"
+# as left behind by 2026.12.24a under another name, next to a plugin of someone else
+sh 'cd /boot/config/plugins; cp raidboard.plg raidboard-2026.12.24a.plg; sed "s/^<PLUGIN name=\"raidboard\"/<PLUGIN name=\"other\"/" raidboard.plg > other.plg; for p in other raidboard-2026.12.24a; do ln -sf /boot/config/plugins/$p.plg /var/log/plugins/$p.plg; done'
 ok "update" "inside plugin update raidboard.plg | grep -q 'raidboard.plg updated'"
 sleep 3
+ok "a second entry of its own is gone, other plugins stay" "[[ \$(sh 'cd /var/log/plugins; ls | grep -e raidboard -e other; ls /boot/config/plugins/*.plg | grep -e raidboard -e other' | xargs) == 'other.plg raidboard.plg /boot/config/plugins/other.plg /boot/config/plugins/raidboard.plg' ]]"
+sh 'rm -f /boot/config/plugins/other.plg /var/log/plugins/other.plg'
+ok "the schedule is still active" "sh 'grep -q raidboard/scripts/collect /etc/cron.d/root'"
 ok "phones survive the update" "sh 'cat /boot/config/plugins/raidboard/devices.json' | jq -e 'length == 2'"
 docker cp -q /tmp/bad-$v.plg "$n:/tmp/plugins/raidboard.plg"
 ok "manipulated file is refused and the old version stays" "! inside plugin update raidboard.plg > /tmp/bad-$v.log; grep -q 'a file is damaged' /tmp/bad-$v.log && sh 'test -f /usr/local/emhttp/plugins/raidboard/VERSION && grep -q \"notification agent\" /usr/local/emhttp/plugins/raidboard/scripts/agent.sh'"
