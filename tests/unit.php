@@ -9,6 +9,7 @@ namespace Raidboard;
 require __DIR__ . '/../src/include/Collector.php';
 
 $failed = 0;
+@unlink(RUN_DIR . '/sensors.json'); // from an earlier run
 function check(string $name, bool $ok): void
 {
     global $failed;
