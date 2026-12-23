@@ -1,0 +1,22 @@
+# Security
+
+## Reporting a problem
+
+Please do not report security problems in a public issue. Use [private vulnerability reporting](https://github.com/phil1998n/Raidboard_plugin/security/advisories/new) instead. Only the latest version receives fixes.
+
+## Design
+
+- No open port, no permanent service, no own sign-in. A short script runs every five minutes and for each message.
+- Reading and changing are separate. Values are read through the Unraid API with its keys. Changes need a signed-in session of the web interface and Unraid's CSRF token.
+- The status file holds measured values only. Everyone with an API key that may read logs can see it, so it contains no keys, no push addresses, no serial numbers and no phone names.
+- The only outgoing connection goes to the push service of a registered phone. The three permitted services are fixed in the code, TLS is always checked and redirects are not followed.
+- Messages are encrypted for the phone. The push service sees the time, the size in steps of 256 bytes, and which phone is meant.
+- No commands from outside, no downloads after the installation, no changes to files of Unraid.
+- The plugin is one readable file. Every part is checked against its SHA-256 value and with PHP before the old version is replaced.
+
+## Known limits
+
+- Unraid runs every plugin with root rights. Install only the file from this repository.
+- The private push key and the addresses of the phones are on the boot drive (`/boot/config/plugins/raidboard`). Do not share the boot drive in the network. Someone with these files could send messages to the phones, but not read any.
+- If you lose a phone, remove it under *Settings → Raidboard* and delete its API key.
+- A server that has failed completely cannot send a message.

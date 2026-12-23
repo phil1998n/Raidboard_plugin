@@ -1,0 +1,206 @@
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+const SCHEMA = 1;                                              // format of the status file
+const PLUGIN_DIR = '/usr/local/emhttp/plugins/raidboard';
+const CONFIG_DIR = '/boot/config/plugins/raidboard';           // flash drive: write rarely
+const RUN_DIR = '/var/run/raidboard';                          // memory: queue, locks, last results
+const STATUS_FILE = '/var/log/raidboard.json';                 // read by the app through the Unraid API
+const STATUS_TMP_DIR = '/var/log/raidboard';
+const EMHTTP_STATE = '/var/local/emhttp';
+const DYNAMIX_CFG = '/boot/config/plugins/dynamix/dynamix.cfg';
+const DYNAMIX_DEFAULTS = '/usr/local/emhttp/plugins/dynamix/default.cfg';
+const LEVELS = ['normal' => 0, 'warning' => 1, 'alert' => 2];
+const COLLECT_INTERVAL = 300;
+
+/** An expected failure with a stable code that the app and the pages can translate. */
+final class Failure extends \RuntimeException
+{
+    public function __construct(public readonly string $reason, string $detail = '')
+    {
+        parent::__construct($detail === '' ? $reason : "$reason: $detail");
+    }
+}
+
+function logLine(string $message): void
+{
+    $clean = preg_replace('/[^\x20-\x7e]/', '?', substr($message, 0, 300));
+    exec('logger -t raidboard -- ' . escapeshellarg($clean) . ' 2>/dev/null');
+}
+
+function pluginVersion(): string
+{
+    $version = @file_get_contents(PLUGIN_DIR . '/VERSION', false, null, 0, 32);
+    return is_string($version) ? trim($version) : '';
+}
+
+function ensureDir(string $dir): void
+{
+    if (is_link($dir) || (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir))) {
+        throw new Failure('storage', $dir);
+    }
+}
+
+/**
+ * Replaces a file in one step, so that readers see the old or the new content
+ * and a power cut never leaves half a file behind.
+ */
+function writeAtomic(string $path, string $data, int $mode = 0600, ?string $tmpDir = null): void
+{
+    $tmp = ($tmpDir ?? dirname($path)) . '/.tmp-' . bin2hex(random_bytes(6));
+    $handle = @fopen($tmp, 'xb');
+    if ($handle === false) {
+        throw new Failure('storage', $path);
+    }
+    @chmod($tmp, $mode); // no effect on the FAT flash drive, which only root can read anyway
+    $ok = @fwrite($handle, $data) === strlen($data) && @fflush($handle) && @fsync($handle);
+    $ok = @fclose($handle) && $ok;
+    if (!$ok || !@rename($tmp, $path)) {
+        @unlink($tmp);
+        throw new Failure('storage', $path);
+    }
+}
+
+function encodeJson(array $data): string
+{
+    return json_encode(
+        $data,
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+    );
+}
+
+function writeJson(string $path, array $data, int $mode = 0600, ?string $tmpDir = null): void
+{
+    writeAtomic($path, encodeJson($data) . "\n", $mode, $tmpDir);
+}
+
+/** Returns null when the file does not exist and fails when it exists but cannot be used. */
+function readJson(string $path, int $maxBytes = 262144): ?array
+{
+    clearstatcache(true, $path);
+    if (!file_exists($path)) {
+        return null;
+    }
+    $raw = is_file($path) ? @file_get_contents($path, false, null, 0, $maxBytes + 1) : false;
+    if ($raw === false || strlen($raw) > $maxBytes) {
+        throw new Failure('storage', $path);
+    }
+    $data = json_decode($raw, true, 32);
+    if (!is_array($data)) {
+        throw new Failure('damaged', $path);
+    }
+    return $data;
+}
+
+/** Runs $work while holding a lock. With $wait = false it returns null if the lock is taken. */
+function withLock(string $name, callable $work, bool $wait = true): mixed
+{
+    ensureDir(RUN_DIR);
+    $handle = @fopen(RUN_DIR . "/$name.lock", 'cb');
+    if ($handle === false) {
+        throw new Failure('storage', "$name.lock");
+    }
+    try {
+        // Never wait without a limit: a page or a notification must not hang.
+        for ($i = 0; !flock($handle, LOCK_EX | LOCK_NB); $i++) {
+            if (!$wait) {
+                return null;
+            }
+            if ($i >= 50) {
+                throw new Failure('busy', $name);
+            }
+            usleep(100000);
+        }
+        return $work();
+    } finally {
+        fclose($handle);
+    }
+}
+
+function readIni(string $path): array
+{
+    if (!is_file($path)) {
+        return [];
+    }
+    $data = @parse_ini_file($path, true, INI_SCANNER_RAW);
+    return is_array($data) ? $data : [];
+}
+
+/** One line of plain text without control characters, cut to $max characters. */
+function plainText(string $text, int $max): string
+{
+    $text = mb_scrub($text, 'UTF-8');
+    $text = trim(preg_replace('/[\p{C}\s]+/u', ' ', $text) ?? '');
+    return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1) . '…' : $text;
+}
+
+function unraidVersion(): string
+{
+    return plainText((string)(readIni('/etc/unraid-version')['version'] ?? ''), 32);
+}
+
+function serverName(): string
+{
+    return plainText((string)(readIni(EMHTTP_STATE . '/var.ini')['NAME'] ?? 'Tower'), 40);
+}
+
+function dynamixSetting(string $section, string $key): string
+{
+    static $merged = null;
+    $merged ??= array_replace_recursive(readIni(DYNAMIX_DEFAULTS), readIni(DYNAMIX_CFG));
+    $value = $merged[$section][$key] ?? '';
+    return is_string($value) ? $value : '';
+}
+
+/** Which levels Unraid hands over to notification agents at all. */
+function agentLevels(): array
+{
+    return array_map(
+        fn (string $level): bool => ((int)dynamixSetting('notify', $level) & 4) === 4,
+        array_combine(array_keys(LEVELS), array_keys(LEVELS))
+    );
+}
+
+/** Settings of the plugin. Unknown or damaged values fall back to the safe default. */
+function settings(): array
+{
+    try {
+        $stored = readJson(CONFIG_DIR . '/settings.json') ?? [];
+    } catch (Failure) {
+        $stored = [];
+    }
+    return [
+        'push' => ($stored['push'] ?? true) === true,
+        'discovery' => ($stored['discovery'] ?? false) === true,
+    ];
+}
+
+function saveSetting(string $name, bool $value): void
+{
+    withLock('config', function () use ($name, $value): void {
+        $settings = settings();
+        if (!array_key_exists($name, $settings)) {
+            throw new Failure('invalid', 'setting');
+        }
+        if ($settings[$name] !== $value) {
+            $settings[$name] = $value;
+            ensureDir(CONFIG_DIR);
+            writeJson(CONFIG_DIR . '/settings.json', $settings);
+        }
+    });
+}
+
+/** Starts one of the plugin's own scripts without waiting for it. */
+function startScript(string $name): void
+{
+    if (preg_match('/^[a-z]+$/D', $name) !== 1) {
+        throw new Failure('invalid', 'script');
+    }
+    exec('setsid timeout 120 /usr/bin/php -q ' . escapeshellarg(PLUGIN_DIR . "/scripts/$name")
+        . ' </dev/null >/dev/null 2>&1 &');
+}

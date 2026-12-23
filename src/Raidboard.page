@@ -1,0 +1,15 @@
+Menu="UserPreferences"
+Title="Raidboard"
+Icon="icon-notifications"
+Tag="mobile"
+Markdown="false"
+---
+<?php
+try {
+    require_once '/usr/local/emhttp/plugins/raidboard/include/View.php';
+    echo \Raidboard\View::settingsPage((string)($var['csrf_token'] ?? ''));
+} catch (\Throwable $e) {
+    error_log('raidboard: ' . $e->getMessage());
+    echo '<p>Raidboard: ', htmlspecialchars($e instanceof \Raidboard\Failure ? $e->reason : 'error'), '</p>';
+}
+?>

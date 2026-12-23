@@ -1,0 +1,2 @@
+# Raidboard: refresh the values for the app
+*/5 * * * * timeout 240 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect &> /dev/null
