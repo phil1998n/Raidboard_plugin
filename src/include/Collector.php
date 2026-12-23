@@ -85,7 +85,11 @@ final class Collector
                 'id' => (string)$id,
                 'state' => Push::isGone($device, $results[$id] ?? null) ? 'gone' : 'active',
                 'level' => $device['level'],
-                'last' => $results[$id] ?? null,
+                'last' => isset($results[$id]) ? [
+                    'time' => $results[$id]['time'],
+                    'outcome' => $results[$id]['outcome'],
+                    'status' => $results[$id]['status'],
+                ] : null,
             ];
         }
         // Without this switch in Unraid's own settings no message ever reaches the plugin.

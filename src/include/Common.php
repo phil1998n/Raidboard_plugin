@@ -121,7 +121,8 @@ function stored(string $name, bool $orCopy = false): ?array
     $copy = RUN_DIR . "/copy-$name";
     try {
         $data = readJson(CONFIG_DIR . "/$name");
-        if ($data === null && !bootDriveThere()) {
+        // The plugin never deletes these files. If one is gone but was there before, the drive has a problem.
+        if ($data === null && (!bootDriveThere() || is_file($copy))) {
             throw new Failure('boot_missing');
         }
     } catch (Failure $e) {
@@ -130,17 +131,17 @@ function stored(string $name, bool $orCopy = false): ?array
         }
         throw $e;
     }
-    keepCopy($name, $data);
+    if ($data !== null) {
+        keepCopy($name, $data);
+    }
     return $data;
 }
 
-function keepCopy(string $name, ?array $data): void
+function keepCopy(string $name, array $data): void
 {
     $copy = RUN_DIR . "/copy-$name";
     try {
-        if ($data === null) {
-            @unlink($copy);
-        } elseif (@file_get_contents($copy) !== encodeJson($data) . "\n") {
+        if (@file_get_contents($copy) !== encodeJson($data) . "\n") {
             ensureDir(RUN_DIR);
             writeJson($copy, $data);
         }

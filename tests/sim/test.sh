@@ -9,7 +9,8 @@ post() { curl -s -b "$cj" -d "csrf_token=$token&raidboard_token=$token" "${@}" "
 status() { sh 'cat /var/log/raidboard.json'; }
 j() { status | jq -e "$1"; }
 clear_push() { sh 'rm -f /tmp/push/*.json /var/run/raidboard/queue/*'; }
-phone() { local keys client=$1-client-0123456789; [[ $1 == N ]] && client=client-0123456789-3334; keys=$(inside php /sim/phone.php new "$1"); post -d "action=register&client=$client&name=$2&level=${3:-normal}&ref=srv1&endpoint=https://fcm.googleapis.com/fcm/send/$1&$keys"; }
+# phone NAME LABEL [LEVEL] [CLIENT]
+phone() { local keys client=$1-client-0123456789; [[ $1 == N ]] && client=client-0123456789-3334; client=${4:-$client}; keys=$(inside php /sim/phone.php new "$1"); post -d "action=register&client=$client&name=$2&level=${3:-normal}&ref=srv1&endpoint=https://fcm.googleapis.com/fcm/send/$1&$keys"; }
 notify() { sh "/usr/local/emhttp/webGui/scripts/notify $1"; }
 collect() { inside php -q /usr/local/emhttp/plugins/raidboard/scripts/collect; }
 dash() { curl -s -b "$cj" "$url/Dashboard"; }
@@ -96,6 +97,13 @@ sh 'echo 201 > /tmp/push/status; rm -f /tmp/push/*.json; sed -i "s/\"next\":[0-9
 ok "switched off: waiting messages are dropped" "[[ -z \$(sh 'ls /tmp/push/*.json /var/run/raidboard/queue 2>/dev/null | grep json') ]]"
 post -d 'action=setting&name=push&value=1' >/dev/null
 
+clear_push; sh 'echo 4 > /tmp/push/status-A-delay; echo 503 > /tmp/push/status-A; echo 410 > /tmp/push/status-B'
+notify "-e E -s N1 -d D -i alert"; sleep 1.5; phone B2 Tablet alert B-client-0123456789 >/dev/null; sleep 5
+clear_push; sh 'rm /tmp/push/status-*'; notify "-e E -s N2 -d D -i alert"; sleep 2; collect
+ok "phone with a new address stays connected" "inside php /sim/phone.php read | grep -q '^B2 ' && j '[.push.devices[] | select(.state == \"gone\")] | length == 0'"
+ok "no address in the status file, not even as hash" "! status | grep -q address"
+phone B Tablet alert >/dev/null
+
 echo "== boot drive"
 sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'
 clear_push; sh 'echo 410 > /tmp/push/status-A'; for i in 1 2 3; do notify "-e R$i -s S -d D -i alert"; sleep 0.3; done; sleep 2; collect
@@ -110,6 +118,9 @@ ok "missing: is reported, no new key, nothing written" "j '.features.push.reason
 ok "missing: changes fail visibly" "phone C x | grep -q boot_missing"
 sh 'rmdir /boot/config; mv /boot/away /boot/config'; collect
 ok "back again: everything as before" "j '.features.push.state == \"ok\" and (.push.devices | length) == 2'"
+clear_push; sh 'mv /boot/config/plugins/raidboard /boot/half'; collect; collect; notify "-e H -s S -d D -i alert"; sleep 2
+ok "only the plugin's folder missing: messages still arrive" "[[ \$(sh 'ls /tmp/push/*.json | wc -l') == 2 ]] && j '.features.push.reason == \"boot_missing\"'"
+sh 'mv /boot/half /boot/config/plugins/raidboard'
 ok "test message" "post -d 'action=test&client=A-client-0123456789' | jq -e '.outcome == \"sent\"'"
 
 echo "== values"

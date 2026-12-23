@@ -6,6 +6,7 @@ file_put_contents('/tmp/push/' . sprintf('%d-%s.json', (int)(microtime(true) * 1
     'encoding' => $_SERVER['HTTP_CONTENT_ENCODING'] ?? '', 'ttl' => $_SERVER['HTTP_TTL'] ?? '', 'urgency' => $_SERVER['HTTP_URGENCY'] ?? '',
     'body' => base64_encode(file_get_contents('php://input')),
 ]));
+if (is_file("$own-delay")) sleep((int)file_get_contents("$own-delay"));
 if ($status === 302) header('Location: http://127.0.0.1/stolen');
 if ($status === 0) { sleep(15); }
 http_response_code($status ?: 200);

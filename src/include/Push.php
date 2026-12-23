@@ -148,11 +148,14 @@ final class Push
         }
     }
 
-    /** The push service has signed the phone off. Counts even if the boot drive could not store it. */
+    /**
+     * The push service has signed the phone off. Counts even if the boot drive
+     * could not store it, but only for the address that was signed off, not for a newer one.
+     */
     public static function isGone(array $device, ?array $result): bool
     {
-        return !empty($device['gone'])
-            || (($result['outcome'] ?? '') === 'gone' && (int)$result['time'] >= (int)($device['added'] ?? 0));
+        return !empty($device['gone']) || (($result['outcome'] ?? '') === 'gone'
+            && ($result['address'] ?? '') === hash('sha256', $device['endpoint']));
     }
 
     /** Unraid's texts can hold simple HTML. The phone gets plain text. */
@@ -341,7 +344,9 @@ final class Push
             $outcome = 'failed';
             logLine("message to $id failed: " . $e->getMessage());
         }
-        self::saveResults([$id => ['time' => time(), 'outcome' => $outcome, 'status' => $status]]);
+        self::saveResults([$id => [
+            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => hash('sha256', $device['endpoint']),
+        ]]);
         if ($outcome === 'gone') {
             logLine("phone $id no longer accepts messages");
             try {
