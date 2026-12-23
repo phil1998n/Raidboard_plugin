@@ -13,7 +13,7 @@ if (PHP_SAPI !== 'cli') {
 }
 ini_set('memory_limit', '96M');
 require_once dirname(__DIR__) . '/include/Collector.php';
-foreach ([Collector::run(...), Push::deliver(...)] as $step) {
+foreach ([fn () => Collector::run(true), Push::deliver(...)] as $step) {
     try {
         $step();
     } catch (\Throwable $e) {

@@ -9,7 +9,7 @@ ln -sf /usr/share/zoneinfo/Europe/Berlin /etc/localtime
 echo "version=\"${UNRAID_VERSION:-7.4.1}\"" > /etc/unraid-version
 mkdir -p /boot/config/plugins/dynamix/users /var/log/plugins /tmp/plugins /var/local/emhttp/smart /etc/avahi/services /etc/cron.d /run/php /etc/ssmtp
 cp /sim/state/*.ini /var/local/emhttp/
-sed -i '/^csrf_token/d; /^regBuildTime/d' /var/local/emhttp/var.ini; printf 'csrf_token="0123456789ABCDEF"\nregBuildTime="1795000000"\n' >> /var/local/emhttp/var.ini
+sed -i 's|^timeZone=.*|timeZone="Europe/Berlin"|; s/^mdResyncPos=.*/mdResyncPos="0"/; /^csrf_token/d; /^regBuildTime/d' /var/local/emhttp/var.ini; printf 'csrf_token="0123456789ABCDEF"\nregBuildTime="1795000000"\n' >> /var/local/emhttp/var.ini
 printf 'NGINX_USESSL="yes"\nNGINX_PORT="80"\nNGINX_PORTSSL="443"\nNGINX_DEFAULTURL="https://tower.local"\n' > /var/local/emhttp/nginx.ini
 cp /sim/data/ata.txt /var/local/emhttp/smart/disk1; cp /sim/data/ata.txt /var/local/emhttp/smart/parity; cp /sim/data/nvme.txt /var/local/emhttp/smart/cache
 # stand-ins for programs of Unraid
@@ -22,7 +22,21 @@ cat > /usr/bin/crontab <<'L'
 # crontab -c /etc/cron.d - | -d
 if [[ $3 == - ]]; then cat > /etc/cron.d/root; else rm -f /etc/cron.d/root; fi
 L
-chmod +x /usr/bin/logger /usr/bin/crontab
+cat > /usr/bin/docker <<'L'
+#!/bin/bash
+# one file with the state for each container in /tmp/docker
+echo "$*" >> /tmp/docker.log
+name=${!#}; file=/tmp/docker/$name
+[[ -f $file ]] || exit 1
+case $1 in
+container) cat "$file" ;;
+start|restart) echo running > "$file" ;;
+stop) echo exited > "$file" ;;
+esac
+L
+for p in reboot poweroff; do printf '#!/bin/bash\necho "$0 $*" >> /tmp/power.log\n' > /sbin/$p; done
+chmod +x /usr/bin/logger /usr/bin/crontab /usr/bin/docker /sbin/reboot /sbin/poweroff
+mkdir -p /tmp/docker; echo running > /tmp/docker/web; echo exited > /tmp/docker/db
 cat > /etc/php/8.3/fpm/pool.d/www.conf <<'L'
 [www]
 user = root

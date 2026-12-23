@@ -9,6 +9,12 @@ namespace Raidboard;
 /** Own small translation table, so the plugin needs no language pack. */
 function t(string $key, string|int ...$values): string
 {
+    return htmlspecialchars(plainT($key, ...$values), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/** The same without HTML, for messages and scripts. */
+function plainT(string $key, string|int ...$values): string
+{
     static $table = null;
     $table ??= (function (): array {
         $all = require __DIR__ . '/texts.table.php';
@@ -16,5 +22,5 @@ function t(string $key, string|int ...$values): string
         return array_replace($all['en'], $all[$language] ?? []);
     })();
     $text = $table[$key] ?? $key;
-    return htmlspecialchars($values ? vsprintf($text, $values) : $text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+    return $values ? vsprintf($text, $values) : $text;
 }

@@ -4,11 +4,14 @@
 
 Freiwillige Ergänzung zur Android-App [Raidboard](https://github.com/phil1998n/Raidboard). Die App läuft auch ohne das Plugin.
 
-> **Testversion.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4), noch nicht auf einem echten Server. Die App kann noch keine Handys damit verbinden.
+> **Testversion.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4), die vorige Testfassung auch auf einem echten Server mit 7.4.1. Raidboard nutzt die Funktionen ab Version 1.2.
 
 - **Sofortmeldungen:** gibt Unraids Benachrichtigungen Ende-zu-Ende-verschlüsselt an das Handy weiter
 - **SMART-Werte**, ohne schlafende Platten zu wecken
 - **Verfügbare Plugin-Updates**, so wie Unraids eigene Prüfung sie findet
+- **Verlauf** von Prozessor, Arbeitsspeicher, Temperaturen und Belegung über bis zu acht Wochen
+- **Lüfter, Grafikkarten und ZFS**
+- **Geplante Aktionen:** Container starten, stoppen oder neu starten, Server neu starten oder herunterfahren
 - **Server im Heimnetz finden**, anfangs ausgeschaltet
 - **Kachel** im Dashboard und eine Einstellungsseite auf Deutsch, Englisch und Spanisch
 

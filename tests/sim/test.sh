@@ -135,7 +135,70 @@ ok "announcement is off at first" "! sh 'ls /etc/avahi/services/raidboard.servic
 ok "can be switched on" "post -d 'action=setting&name=discovery&value=1' | jq -e .ok && sh 'grep -q \"<port>443</port>\" /etc/avahi/services/raidboard.service'"
 ok "and off again" "post -d 'action=setting&name=discovery&value=0' | jq -e .ok && ! sh 'ls /etc/avahi/services/raidboard.service'"
 
+echo "== sensors and history"
+sh 'mount -t tmpfs raidboard /sys/class; mkdir -p /sys/class/hwmon/hwmon0; cd /sys/class/hwmon/hwmon0; echo it8686 > name; echo 900 > fan1_input; echo 0 > fan2_input'
+ok "fans" "collect; j '.fans == [{name: \"it8686 1\", rpm: 900}] and .features.gpu.state == \"unavailable\" and .features.zfs.state == \"unavailable\"'"
+sh 'umount /sys/class'
+ok "history for the app" "sh 'cat /var/log/raidboard-day.json' | jq -e '.step == 300 and (.series.ram | length) == 288 and .series.ram[-1] > 0 and .series[\"temp:disk1\"][-1] != null'"
+ok "history holds no serial numbers" "! sh 'cat /var/log/raidboard-*.json' | grep -e ST18000 -e SECRET"
+ok "Unraid's stop event stores it" "sh '/usr/local/sbin/emhttp_event stopping_svcs; test -s /boot/config/plugins/raidboard/history.json.gz'"
+points() { sh "cat /var/log/raidboard-day.json" | jq '[.series.ram[] | select(. != null)] | length'; }
+sh 'rm -rf /var/run/raidboard/history.json /var/log/raidboard-*.json'
+sh 'faketime "+10 minutes" php -q /usr/local/emhttp/plugins/raidboard/scripts/collect'
+ok "and it is back after a restart" "(( \$(points) >= 2 ))"
+sh 'rm -f /var/run/raidboard/history.json; echo junk > /boot/config/plugins/raidboard/history.json.gz'; collect
+ok "a damaged copy only means a new beginning" "j '.features.history.state == \"ok\"' && [[ \$(points) == 1 ]]"
+ok "switched off: files are gone" "post -d 'action=setting&name=history&value=0' | jq -e .ok && ! sh 'ls /var/log/raidboard-day.json' && j '.features.history.state == \"off\"'"
+post -d 'action=setting&name=history&value=1' >/dev/null
+
+echo "== planned actions"
+plan() { post -d "action=plan_save&id=$1&job=$2&target=$3&time=$4&$5"; }
+in_min() { sh "date -d '+$1 minutes' +%H:%M"; }
+tick() { sh "faketime '+$1 minutes' php -q /usr/local/emhttp/plugins/raidboard/scripts/plans"; }
+every=days=1,2,3,4,5,6,7
+a=aaaaaaaaaaaaaaa1; b=aaaaaaaaaaaaaaa2; c=aaaaaaaaaaaaaaa3; d=aaaaaaaaaaaaaaa4
+clean() { sh 'rm -f /tmp/docker.log /tmp/power.log'; }
+ok "nothing planned, nothing started" "tick 0; j '.schedule.plans == [] and .schedule.zone == \"Europe/Berlin\"' && ! sh 'ls /tmp/power.log'"
+ok "unknown container refused" "plan $a container_restart nothing \$(in_min 5) $every | grep -q no_container"
+ok "option instead of a name refused" "plan $a container_restart --help \$(in_min 5) $every | grep -q invalid"
+ok "own command refused" "plan $a 'touch /tmp/pwned' '' \$(in_min 5) $every | grep -q invalid"
+ok "past day refused" "plan $a shutdown '' 12:00 date=2026-01-01 | grep -q past"
+clean; ok "saves plans" "plan $a container_restart web \$(in_min 5) $every | jq -e .ok && plan $b container_restart db \$(in_min 5) $every | jq -e .ok && j '(.schedule.plans | length) == 2 and .schedule.plans[0].next > now'"
+clean; tick 3
+ok "not too early" "! sh 'grep restart /tmp/docker.log'"
+tick 6; tick 7; tick 8
+ok "restarts once" "[[ \$(sh 'grep -c \"^restart -- web\" /tmp/docker.log') == 1 ]]"
+ok "a stopped container stays stopped" "! sh 'grep \"restart -- db\" /tmp/docker.log' && j '.schedule.plans[] | select(.target == \"db\").last | .outcome == \"skipped\" and .reason == \"not_running\"'"
+post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$b" >/dev/null; clean; clear_push
+ok "shutdown planned" "plan $c shutdown '' \$(in_min 15) $every | jq -e .ok"
+tick 1; ok "no message yet" "[[ -z \$(sh 'ls /tmp/push/*.json 2>/dev/null') ]]"
+tick 7; tick 8; sleep 2
+ok "announced once, on the phone too" "[[ \$(inside php /sim/phone.php read | grep -c '^A.*shuts down at') == 1 ]] && ! sh 'ls /tmp/power.log'"
+tick 16; tick 17; tick 18
+ok "shuts down once" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/poweroff -n' ]]"
+sh 'rm -rf /var/run/raidboard/schedule.json'; tick 17
+ok "not again after a restart" "[[ \$(sh 'wc -l < /tmp/power.log') == 1 ]]"
+post -d "action=plan_remove&id=$c" >/dev/null; clean
+plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 16
+ok "not without announcement" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"not_announced\"'"
+plan $d reboot '' "$(in_min 15)" "date=$(sh 'date -d "+15 minutes" +%F')" >/dev/null; tick 7
+ok "cancelled in time" "post -d 'action=plan_skip&id=$d&value=1' | jq -e .ok && tick 16; ! sh 'ls /tmp/power.log'"
+post -d "action=plan_remove&id=$c" >/dev/null; post -d "action=plan_remove&id=$d" >/dev/null
+plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 7; sh 'sed -i "s/^mdResyncPos=.*/mdResyncPos=\"5000\"/" /var/local/emhttp/var.ini'; tick 16
+ok "not during a parity check" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_busy\"'"
+sh 'sed -i "s/^mdResyncPos=.*/mdResyncPos=\"0\"/" /var/local/emhttp/var.ini'
+post -d "action=plan_remove&id=$c" >/dev/null; plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 7
+sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'; tick 16; sh 'umount /boot/config'
+ok "not if it cannot be noted on the boot drive" "! sh 'ls /tmp/power.log'"
+ok "switched off: nothing runs" "post -d 'action=setting&name=schedule&value=0' | jq -e .ok; tick 17; ! sh 'ls /tmp/power.log'"
+post -d 'action=setting&name=schedule&value=1' >/dev/null
+ok "damaged plans run nothing" "sh 'cp /boot/config/plugins/raidboard/schedule.json /tmp/s; sed -i s/reboot/format/ /boot/config/plugins/raidboard/schedule.json'; tick 17; collect; ! sh 'ls /tmp/power.log' && j '.features.schedule.reason == \"damaged\" and .features.push.state == \"ok\"'"
+sh 'cp /tmp/s /boot/config/plugins/raidboard/schedule.json'; collect
+ok "plans on the settings page" "page | grep -q 'plan_skip'"
+post -d "action=plan_remove&id=$c" >/dev/null; clear_push
+
 echo "== pages"
+ok "own symbol" "curl -s -b $cj $url/plugins/raidboard/images/raidboard.png | file - | grep -q 'PNG image' && page | grep -q icons/raidboard.png"
 ok "tile on the dashboard" "dash | grep -q 'tile-header-main\">Raidboard'"
 ok "settings page" "page | grep -q raidboard-result"
 phone A 'Pixel <script>alert(1)</script>' >/dev/null

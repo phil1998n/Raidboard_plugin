@@ -6,9 +6,11 @@
 usage: build.py VERSION [--url PLUGIN_URL]
 """
 import argparse
+import base64
 import hashlib
 import pathlib
 import re
+import textwrap
 from xml.sax.saxutils import quoteattr
 
 ROOT = pathlib.Path(__file__).resolve().parent
@@ -29,7 +31,9 @@ def inline(text: str) -> str:
     return f"<INLINE><![CDATA[\n{text}\n]]></INLINE>"
 
 
-files = {p.relative_to(SOURCE).as_posix(): p.read_text("utf-8") for p in sorted(SOURCE.rglob("*")) if p.is_file()}
+paths = {p.relative_to(SOURCE).as_posix(): p for p in sorted(SOURCE.rglob("*")) if p.is_file()}
+files = {name: p.read_text("utf-8") for name, p in paths.items() if p.suffix != ".png"}
+images = {name: p.read_bytes() for name, p in paths.items() if p.suffix == ".png"}
 files["VERSION"] = args.version
 files["LICENSE"] = (ROOT / "LICENSE").read_text("utf-8")
 
@@ -42,6 +46,14 @@ for name, text in sorted(files.items()):
         f'<FILE Name="{STAGING}/{name}" Mode="0644">\n{inline(text)}\n<SHA256>{digest}</SHA256>\n</FILE>'
     )
 
+for name, data in sorted(images.items()):
+    digest = hashlib.sha256(data).hexdigest()
+    sums.append(f"{digest}  {name}")
+    text = "\n".join(textwrap.wrap(base64.b64encode(data).decode(), 120))
+    elements.append(
+        f'<FILE Name="{STAGING}/{name}" Mode="0644" Type="base64">\n{inline(text)}\n<SHA256>{digest}</SHA256>\n</FILE>'
+    )
+
 install = (ROOT / "installer/install.sh").read_text().replace("@SUMS@", "\n".join(sums)).replace("@VERSION@", args.version)
 prepare = f"rm -rf {STAGING}\n"
 remove = (ROOT / "installer/remove.sh").read_text()
@@ -51,7 +63,7 @@ url = f" pluginURL={quoteattr(args.url)}" if args.url else ""
 plg = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
 <PLUGIN name="raidboard" author="Philipp Niebler" version="{args.version}"{url}
-  launch="Settings/Raidboard" icon="mobile" min="7.2.0"
+  launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
   support="https://github.com/phil1998n/Raidboard_plugin/issues">
 
 <CHANGES><![CDATA[

@@ -8,6 +8,7 @@ namespace Raidboard;
 
 require_once __DIR__ . '/Push.php';
 require_once __DIR__ . '/Texts.php';
+require_once __DIR__ . '/Schedule.php';
 
 /** HTML for the settings page and the dashboard tile. Shows only, changes nothing. */
 final class View
@@ -27,7 +28,7 @@ final class View
     private static function functions(?array $status): array
     {
         $rows = [];
-        foreach (['push', 'smart', 'updates', 'discovery'] as $name) {
+        foreach (FEATURES as $name) {
             $feature = $status['features'][$name] ?? [];
             $rows[$name] = [(string)($feature['state'] ?? 'waiting'), (string)($feature['reason'] ?? '')];
         }
@@ -79,10 +80,42 @@ final class View
             $rows .= "<span class=\"orange-text\">$warning</span>";
         }
         return '<tbody title="Raidboard"><tr><td><span class="tile-header"><span class="tile-header-left">'
-            . '<i class="fa fa-mobile f32"></i><div class="section"><h3 class="tile-header-main">Raidboard</h3></div></span>'
+            . '<img src="/plugins/raidboard/images/raidboard.png" alt="" style="width:32px;height:32px"><div class="section"><h3 class="tile-header-main">Raidboard</h3></div></span>'
             . '<span class="tile-header-right"><span class="tile-header-right-controls"><a href="/Settings/Raidboard" title="'
             . t('settings') . '"><i class="fa fa-fw fa-cog control"></i></a></span></span></span></td></tr>'
             . "<tr><td>$rows</td></tr></tbody>";
+    }
+
+    /** Plans are made in the app. Here they can be looked at, left out once, switched off and removed. */
+    private static function plans(callable $button): string
+    {
+        $html = '<div class="title"><span class="left"><i class="fa fa-clock-o title"></i>' . t('schedule') . '</span></div>';
+        try {
+            $zone = localZone();
+            $plans = Schedule::overview()['plans'];
+        } catch (Failure $e) {
+            return $html . '<p class="red-text">' . t($e->reason) . '</p>';
+        }
+        if (!$plans) {
+            return $html . '<p>' . t('no_plans') . '</p>';
+        }
+        $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('action') . '</td><td>' . t('when') . '</td><td>' . t('next')
+            . '</td><td>' . t('last_run') . '</td><td></td></tr></thead><tbody>';
+        foreach ($plans as $plan) {
+            $days = array_map(fn (int $day): string => t("day_$day"), $plan['days'] ?? []);
+            $when = ($plan['date'] !== null ? t('once', $plan['date']) : (count($days) === 7 ? t('daily') : implode(', ', $days))) . ', ' . $plan['time'];
+            $next = $plan['next'] === null ? '-' : (new \DateTimeImmutable('@' . $plan['next']))->setTimezone($zone)->format('Y-m-d H:i');
+            $last = $plan['last'] === null ? '-' : (new \DateTimeImmutable('@' . $plan['last']['time']))->setTimezone($zone)->format('Y-m-d H:i')
+                . ', ' . t("plan_{$plan['last']['outcome']}") . ($plan['last']['reason'] !== null ? ' (' . t($plan['last']['reason']) . ')' : '');
+            $html .= '<tr><td>' . t($plan['action']) . ' ' . htmlspecialchars($plan['target'], ENT_QUOTES) . "</td><td>$when</td><td>"
+                . ($plan['enabled'] ? $next . ($plan['skipped'] ? ' <span class="orange-text">' . t('left_out') . '</span>' : '') : t('off'))
+                . "</td><td>$last</td><td>"
+                . ($plan['next'] !== null ? $button($plan['skipped'] ? 'unskip' : 'skip', 'plan_skip', ['id' => $plan['id'], 'value' => $plan['skipped'] ? '0' : '1']) : '')
+                . ($plan['enabled'] || $plan['date'] === null
+                    ? $button($plan['enabled'] ? 'switch_off' : 'switch_on', 'plan_enable', ['id' => $plan['id'], 'value' => $plan['enabled'] ? '0' : '1']) : '')
+                . $button('remove', 'plan_remove', ['id' => $plan['id']]) . '</td></tr>';
+        }
+        return $html . '</tbody></table>';
     }
 
     public static function settingsPage(string $csrf): string
@@ -116,6 +149,8 @@ final class View
         }
         $html .= '<p>' . t('privacy') . '</p>';
 
+        $html .= self::plans($button);
+
         $html .= '<div class="title"><span class="left"><i class="fa fa-list title"></i>' . t('functions')
             . '</span></div><table class="unraid tablesorter"><tbody>';
         foreach (self::functions($status) as $name => [$state, $reason]) {
@@ -130,7 +165,7 @@ final class View
                 $missing = array_keys(array_filter(agentLevels(), fn (bool $on): bool => !$on));
                 if ($missing && count($missing) < count(LEVELS)) {
                     $note .= ' ' . t('agents_some', implode(', ', array_map(
-                        fn (string $level): string => html_entity_decode(t($level), ENT_QUOTES, 'UTF-8'),
+                        fn (string $level): string => plainT($level),
                         $missing
                     )));
                 }
@@ -147,14 +182,15 @@ final class View
         }
         $html .= '</tbody></table>';
         $errors = [];
-        foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'boot_missing', 'crypto', 'internal', 'gone', 'retry'] as $key) {
-            $errors[$key] = html_entity_decode(t($key), ENT_QUOTES, 'UTF-8');
+        foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'boot_missing', 'crypto', 'internal', 'gone', 'retry',
+            'unknown_plan', 'past', 'no_zone'] as $key) {
+            $errors[$key] = plainT($key);
         }
         $config = json_encode([
             'csrf' => $csrf,
-            'confirm' => html_entity_decode(t('confirm_remove'), ENT_QUOTES, 'UTF-8'),
-            'failed' => html_entity_decode(t('request_failed', '%s'), ENT_QUOTES, 'UTF-8'),
-            'sent' => html_entity_decode(t('sent'), ENT_QUOTES, 'UTF-8'),
+            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove')],
+            'failed' => plainT('request_failed', '%s'),
+            'sent' => plainT('sent'),
             'errors' => $errors,
         ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         return $html . '<p id="raidboard-result" role="status"></p></div><script>' . <<<JS
@@ -164,7 +200,7 @@ final class View
           const fail = (reason) => { result.textContent = config.failed.replace('%s', () => config.errors[reason] || reason); };
           document.querySelectorAll('button.raidboard').forEach((button) => button.addEventListener('click', async () => {
             const action = button.dataset.action;
-            if (action === 'remove' && !window.confirm(config.confirm)) return;
+            if (config.confirm[action] && !window.confirm(config.confirm[action])) return;
             button.disabled = true;
             const body = new URLSearchParams(JSON.parse(button.dataset.fields));
             body.set('action', action);

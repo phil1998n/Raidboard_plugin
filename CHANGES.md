@@ -1,3 +1,7 @@
-###2026.12.23b
+###2026.12.24
 - First test version: instant messages, SMART values, plugin updates, optional announcement in the home network, dashboard tile
+- History of processor, memory, temperatures and used space for a day, a week and eight weeks
+- Fans, graphics cards and ZFS pools
+- Planned actions: start, stop or restart containers, restart or shut down the server
+- Raidboard symbol
 - Messages also arrive when the boot drive is read-only or missing

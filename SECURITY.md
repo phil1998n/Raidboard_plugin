@@ -6,11 +6,13 @@ Please do not report security problems in a public issue. Use [private vulnerabi
 
 ## Design
 
-- No open port, no permanent service, no own sign-in. A short script runs every five minutes and for each message.
+- No open port, no permanent service, no own sign-in. A short script runs every five minutes and for each message, and every minute as long as an action is planned.
 - Reading and changing are separate. Values are read through the Unraid API with its keys. Changes need a signed-in session of the web interface and Unraid's CSRF token.
 - The status file holds measured values only. Everyone with an API key that may read logs can see it, so it contains no keys, no push addresses, no serial numbers and no phone names.
 - The only outgoing connection goes to the push service of a registered phone. The three permitted services are fixed in the code, TLS is always checked and redirects are not followed.
 - Messages are encrypted for the phone. The push service sees the time, the size in steps of 256 bytes, and which phone is meant.
+- Planned actions come from a fixed list: start, stop or restart a container, restart or shut down the server. Planning needs a signed-in session. A restart or shutdown is announced ten minutes ahead and does not happen during a parity check, a rebuild or a run of the mover. Every action is noted on the boot drive before it starts, so it cannot repeat itself, and written to the system log.
+- Programs are started with fixed arguments and without a shell. Names of containers are checked first.
 - No commands from outside, no downloads after the installation, no changes to files of Unraid.
 - The plugin is one readable file. Every part is checked against its SHA-256 value and with PHP before the old version is replaced.
 

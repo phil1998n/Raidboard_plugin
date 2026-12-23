@@ -1,7 +1,7 @@
 Menu="UserPreferences"
 Title="Raidboard"
-Icon="icon-notifications"
-Tag="mobile"
+Icon="raidboard.png"
+Tag="raidboard.png"
 Markdown="false"
 ---
 <?php

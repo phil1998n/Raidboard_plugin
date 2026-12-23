@@ -48,6 +48,21 @@ try {
             $result['outcome'] = Push::test($id);
             $result['status'] = (int)(Push::results()[$id]['status'] ?? 0);
             break;
+        case 'plan_save':
+            Schedule::save($_POST);
+            break;
+        case 'plan_remove':
+            Schedule::remove($field('id'));
+            break;
+        case 'plan_enable':
+        case 'plan_skip':
+            $isOn = match ($field('value')) {
+                '1' => true,
+                '0' => false,
+                default => throw new Failure('invalid', 'value'),
+            };
+            $field('action') === 'plan_skip' ? Schedule::skip($field('id'), $isOn) : Schedule::enable($field('id'), $isOn);
+            break;
         case 'setting':
             if (!in_array($field('value'), ['0', '1'], true)) {
                 throw new Failure('invalid', 'value');
@@ -65,7 +80,7 @@ try {
     }
     $answer(200, $result);
 } catch (Failure $e) {
-    $answer(in_array($e->reason, ['invalid', 'unknown', 'too_many'], true) ? 400 : 503, ['ok' => false, 'error' => $e->reason]);
+    $answer(in_array($e->reason, ['invalid', 'unknown', 'too_many', 'past', 'no_container', 'unknown_plan', 'too_many_plans'], true) ? 400 : 503, ['ok' => false, 'error' => $e->reason]);
 } catch (\Throwable $e) {
     error_log('raidboard: ' . $e->getMessage());
     $answer(500, ['ok' => false, 'error' => 'internal']);

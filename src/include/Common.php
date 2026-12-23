@@ -17,6 +17,8 @@ const DYNAMIX_CFG = '/boot/config/plugins/dynamix/dynamix.cfg';
 const DYNAMIX_DEFAULTS = '/usr/local/emhttp/plugins/dynamix/default.cfg';
 const LEVELS = ['normal' => 0, 'warning' => 1, 'alert' => 2];
 const COLLECT_INTERVAL = 300;
+const FEATURES = ['push', 'smart', 'updates', 'discovery', 'fans', 'gpu', 'zfs', 'history', 'schedule'];
+const SWITCHES = ['push' => true, 'discovery' => false, 'history' => true, 'schedule' => true]; // and what holds at first
 
 /** An expected failure with a stable code that the app and the pages can translate. */
 final class Failure extends \RuntimeException
@@ -234,10 +236,11 @@ function settings(): array
     } catch (Failure) {
         $stored = [];
     }
-    return [
-        'push' => ($stored['push'] ?? true) === true,
-        'discovery' => ($stored['discovery'] ?? false) === true,
-    ];
+    return array_combine(array_keys(SWITCHES), array_map(
+        fn (string $name, bool $default): bool => ($stored[$name] ?? $default) === true,
+        array_keys(SWITCHES),
+        SWITCHES
+    ));
 }
 
 function saveSetting(string $name, bool $value): void
@@ -252,6 +255,43 @@ function saveSetting(string $name, bool $value): void
             store('settings.json', $settings);
         }
     });
+}
+
+/**
+ * Runs a program without a shell in between and returns its output, or null if it fails or takes too long.
+ *
+ * @param non-empty-list<string> $command
+ */
+function run(array $command, int $seconds, int $maxBytes = 262144): ?string
+{
+    $process = @proc_open(
+        ['timeout', '-k', '2', (string)$seconds, ...$command],
+        [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']],
+        $pipes,
+        '/',
+        ['PATH' => '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL' => 'C.UTF-8']
+    );
+    if ($process === false) {
+        return null;
+    }
+    $output = (string)stream_get_contents($pipes[1], $maxBytes);
+    fclose($pipes[1]);
+    return proc_close($process) === 0 ? $output : null;
+}
+
+/** The server's own time zone. PHP does not know it by itself. */
+function localZone(): \DateTimeZone
+{
+    try {
+        $zone = new \DateTimeZone((string)(readIni(EMHTTP_STATE . '/var.ini')['timeZone'] ?? ''));
+    } catch (\Exception) {
+        throw new Failure('no_zone');
+    }
+    // If the system thinks otherwise, a time would mean something else than expected.
+    if ((new \DateTimeImmutable('now', $zone))->format('O') !== trim(run(['date', '+%z'], 5) ?? '')) {
+        throw new Failure('no_zone');
+    }
+    return $zone;
 }
 
 /** Starts one of the plugin's own scripts without waiting for it. */

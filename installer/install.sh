@@ -18,14 +18,14 @@ sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
 SUMS
 /usr/bin/php -d auto_prepend_file= -r 'exit(PHP_VERSION_ID >= 80200 && extension_loaded("openssl") && extension_loaded("curl") && extension_loaded("mbstring") && extension_loaded("simplexml") ? 0 : 1);' </dev/null \
   || fail "this version of PHP is not supported"
-for file in include/*.php scripts/collect scripts/deliver scripts/enqueue; do
+for file in include/*.php scripts/{collect,deliver,enqueue,plans,save}; do
   /usr/bin/php -d auto_prepend_file= -l "$file" </dev/null >/dev/null 2>&1 || fail "$file does not work with this version of PHP"
 done
 mkdir -p "$config" "$agents" || fail "the boot drive cannot be written"
 
 chown -R root:root "$staging"
 find "$staging" -type d -exec chmod 755 {} +
-chmod 755 "$staging"/scripts/{collect,deliver,enqueue,agent.sh}
+chmod 755 "$staging"/scripts/{collect,deliver,enqueue,plans,save,agent.sh} "$staging/event/stopping_svcs"
 
 rm -rf "$old"
 [[ -d $live ]] && { mv "$live" "$old" || fail "the old version cannot be replaced"; }

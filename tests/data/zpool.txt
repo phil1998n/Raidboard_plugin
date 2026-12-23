@@ -1,0 +1,44 @@
+  pool: cache
+ state: ONLINE
+status: Some supported and requested features are not enabled on the pool.
+	The pool can still be used, but some features are unavailable.
+action: Enable all features using 'zpool upgrade'.
+  scan: scrub repaired 0B in 00:10:11 with 0 errors on Sun Dec 20 00:34:12 2026
+config:
+
+	NAME          STATE     READ WRITE CKSUM
+	cache         ONLINE       0     0     0
+	  mirror-0    ONLINE       0     0     0
+	    SERIAL1p1 ONLINE       0     0     0
+	    SERIAL2p1 ONLINE       0     0     0
+
+errors: No known data errors
+
+  pool: fresh
+ state: ONLINE
+config:
+
+	NAME        STATE     READ WRITE CKSUM
+	fresh       ONLINE       0     0     0
+	  SERIAL3   ONLINE       0     0 1.2K
+
+errors: No known data errors
+
+  pool: tank
+ state: DEGRADED
+status: One or more devices is currently being resilvered.
+  scan: resilver in progress since Sun Dec 20 10:00:00 2026
+	1.20T / 3.00T scanned at 1.2G/s, 800G / 3.00T issued at 500M/s
+	790G resilvered, 26.51% done, 01:02:03 to go
+config:
+
+	NAME                      STATE     READ WRITE CKSUM
+	tank                      DEGRADED     0     0     0
+	  raidz1-0                DEGRADED     0     0     0
+	    SERIAL4               ONLINE       0     0     0
+	    replacing-1           DEGRADED     0     0     0
+	      1234567890          UNAVAIL      0     0     0  was /dev/disk/by-id/SERIAL5
+	      SERIAL6             ONLINE       0     0     0  (resilvering)
+	    SERIAL7               ONLINE       0     0     0
+
+errors: 3 data errors, use '-v' for a list

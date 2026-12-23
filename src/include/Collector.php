@@ -7,10 +7,12 @@ declare(strict_types=1);
 namespace Raidboard;
 
 require_once __DIR__ . '/Push.php';
+require_once __DIR__ . '/History.php';
+require_once __DIR__ . '/Schedule.php';
 
 /**
- * Builds the status file. It only reads what Unraid has already stored: no disk is
- * touched, no program is started and nothing is downloaded.
+ * Builds the status file. It only reads what Unraid and the kernel already know: no disk
+ * is touched and nothing is downloaded.
  *
  * Anyone with an API key that may read logs can read the result. It must never
  * contain keys, endpoints, serial numbers or names of phones.
@@ -34,14 +36,15 @@ final class Collector
         'Media and Data Integrity Errors' => 'mediaErrors',
     ];
 
-    public static function run(): void
+    /** With $measure = true the history gets a new point. That is only right in the five-minute schedule. */
+    public static function run(bool $measure = false): void
     {
-        withLock('collect', function (): bool {
+        withLock('collect', function () use ($measure): bool {
             $features = $data = [];
             // Each part stands alone: if one breaks after an Unraid update, the others go on.
-            foreach (['push', 'smart', 'updates', 'discovery'] as $name) {
+            foreach (FEATURES as $name) {
                 try {
-                    [$features[$name], $data[$name]] = self::$name();
+                    [$features[$name], $data[$name]] = $name === 'history' ? self::history($measure) : self::$name();
                     @unlink(RUN_DIR . "/error-$name");
                 } catch (\Throwable $e) {
                     $reason = $e instanceof Failure ? $e->reason : 'internal';
@@ -257,6 +260,45 @@ final class Collector
         }
         $seen[$path] = ['mark' => $mark, 'plugin' => $plugin];
         return $plugin;
+    }
+
+    private static function fans(): array
+    {
+        $fans = Sensors::fans();
+        return $fans ? [['state' => 'ok'], $fans] : [['state' => 'unavailable', 'reason' => 'no_fans'], null];
+    }
+
+    private static function gpu(): array
+    {
+        $gpus = Sensors::gpus();
+        return $gpus ? [['state' => 'ok'], $gpus] : [['state' => 'unavailable', 'reason' => 'no_gpu'], null];
+    }
+
+    private static function zfs(): array
+    {
+        $zfs = Sensors::zfs();
+        return $zfs !== null ? [['state' => 'ok'], $zfs] : [['state' => 'unavailable', 'reason' => 'no_zfs'], null];
+    }
+
+    /** The values themselves are in files of their own, because they are larger and rarely needed. */
+    private static function history(bool $measure): array
+    {
+        if (!settings()['history']) {
+            foreach (array_keys(History::TIERS) as $tier) {
+                @unlink(History::publicFile($tier));
+            }
+            return [['state' => 'off'], null];
+        }
+        if ($measure) {
+            History::collect();
+        }
+        $files = array_filter(array_keys(History::TIERS), fn (string $tier): bool => is_file(History::publicFile($tier)));
+        return [$files ? ['state' => 'ok'] : ['state' => 'waiting'], null];
+    }
+
+    private static function schedule(): array
+    {
+        return settings()['schedule'] ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
     }
 
     /** Announces the address of the web interface through the mDNS service that Unraid already runs. */
