@@ -176,6 +176,21 @@ $many = History::add($empty, array_fill_keys(array_map(fn (int $i): string => "t
 check('history has a limit', count($many['tiers']['day']['series']) === 60 && count($many['tiers']['weeks']['series']) === 60);
 check('processor load', History::cpuLoad([10, 0, 10, 80, 0, 0, 0, 0, 0, 0], [35, 0, 35, 130, 0, 0, 0, 0, 0, 0]) === 50.0 && History::cpuLoad(null, [1, 2, 3, 4, 5]) === null);
 
+// Programs
+$timed = function (array $command, int $seconds, ?string $expected, float $most): bool {
+    $start = microtime(true);
+    return run($command, $seconds) === $expected && microtime(true) - $start < $most;
+};
+check('run: output', $timed(['printf', 'a b'], 5, 'a b', 2) && $timed(['false'], 5, null, 2) && $timed(['no-such-program'], 5, null, 2));
+check('run: long output is cut', strlen((string)run(['head', '-c', '3000000', '/dev/zero'], 10)) === 262144);
+check('run: time limit', $timed(['sleep', '30'], 1, null, 3) && $timed(['sh', '-c', 'trap "" TERM; sleep 30; sleep 30'], 1, null, 5));
+check('run: does not wait for others that keep the output open', $timed(['sh', '-c', 'sleep 30 & echo x'], 2, "x\n", 2));
+ensureDir(RUN_DIR);
+file_put_contents(RUN_DIR . '/stuck-true', getmypid() . ' ' . processStart(getmypid()));
+check('run: no second one while the last still hangs', run(['true'], 5) === null);
+file_put_contents(RUN_DIR . '/stuck-true', getmypid() . ' 1');
+check('run: again once it has gone', run(['true'], 5) === '' && !is_file(RUN_DIR . '/stuck-true'));
+
 // Planned times
 $berlin = new \DateTimeZone('Europe/Berlin');
 $plan = fn (string $time, ?array $days, ?string $date = null, string $done = '', int $created = 0): array =>
@@ -185,6 +200,7 @@ $next = fn (array $job, string $from): ?string => Schedule::next($job, $at($from
 check('plan: later today', $next($plan('23:00', [3]), '2026-12-23 22:00') === '2026-12-23 23:00');
 check('plan: next week', $next($plan('23:00', [3]), '2026-12-23 23:01') === '2026-12-30 23:00');
 check('plan: never twice', $next($plan('23:00', [3, 4], null, '2026-12-23 23:00'), '2026-12-23 22:55') === '2026-12-24 23:00');
+check('plan: never one before the last one', $next($plan('23:00', range(1, 7), null, '2026-12-24 23:00'), '2026-12-23 22:00') === '2026-12-25 23:00');
 check('plan: once', $next($plan('08:00', null, '2027-01-02'), '2026-12-23 00:00') === '2027-01-02 08:00' && $next($plan('08:00', null, '2026-12-22'), '2026-12-23 00:00') === null);
 check('plan: hour that does not exist is left out', $next($plan('02:30', range(1, 7)), '2026-03-29 00:00') === '2026-03-30 02:30');
 check('plan: hour that exists twice counts once', $next($plan('02:30', range(1, 7), null, '2026-10-25 02:30'), '2026-10-25 02:45') === '2026-10-26 02:30');

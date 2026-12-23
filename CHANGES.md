@@ -1,4 +1,4 @@
-###2026.12.24
+###2026.12.24a
 - First test version: instant messages, SMART values, plugin updates, optional announcement in the home network, dashboard tile
 - History of processor, memory, temperatures and used space for a day, a week and eight weeks
 - Fans, graphics cards and ZFS pools

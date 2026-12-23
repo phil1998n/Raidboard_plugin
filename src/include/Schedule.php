@@ -24,7 +24,8 @@ final class Schedule
     private const ANNOUNCE = 600;   // seconds before a restart or shutdown
     private const GRACE = 600;      // how late an action may still start
     private const MIN_UPTIME = 600; // the clock can be wrong right after the start
-    private const LEAD = 120;       // the earliest time a new plan can mean
+    private const LEAD = 240;       // the earliest time a new plan can mean
+    private const NOTICE = 120;     // the least time between the announcement and a restart or shutdown
     private const KEY = 'Y-m-d H:i';
     private static bool $hasFinished = false;
 
@@ -108,7 +109,7 @@ final class Schedule
             if (!isset($jobs[$id]) && count($jobs) >= self::MAX_JOBS) {
                 throw new Failure('too_many_plans');
             }
-            $job['done'] = $jobs[$id]['done'] ?? '';
+            $job['done'] = self::settled($jobs[$id]['done'] ?? '');
             $jobs[$id] = $job;
             return $jobs;
         });
@@ -134,7 +135,7 @@ final class Schedule
         self::change(function (array $jobs) use ($id, $enabled): array {
             self::known($jobs, $id);
             if ($jobs[$id]['enabled'] !== $enabled) {
-                $jobs[$id] = ['enabled' => $enabled, 'created' => time(), 'skip' => ''] + $jobs[$id];
+                $jobs[$id] = ['enabled' => $enabled, 'created' => time(), 'skip' => '', 'done' => self::settled($jobs[$id]['done'])] + $jobs[$id];
                 if ($enabled && self::next($jobs[$id], new \DateTimeImmutable('now', localZone())) === null) {
                     throw new Failure('past');
                 }
@@ -159,6 +160,12 @@ final class Schedule
         logLine("plan $id: " . ($skip ? 'next time is left out' : 'next time is not left out'));
     }
 
+    /** If the clock was once ahead, a time in the future counts as done. Saving a plan anew frees it from that. */
+    private static function settled(string $done): string
+    {
+        return min($done, (new \DateTimeImmutable('now', localZone()))->format(self::KEY));
+    }
+
     private static function known(array $jobs, string $id): void
     {
         if (!isset($jobs[$id])) {
@@ -177,7 +184,7 @@ final class Schedule
         });
     }
 
-    /** The first planned time from $from on that has not been dealt with. A time that the clock change leaves out does not count. */
+    /** The first planned time from $from on that comes after everything already dealt with. A time that the clock change leaves out does not count. */
     public static function next(array $job, \DateTimeImmutable $from): ?\DateTimeImmutable
     {
         $zone = $from->getTimezone();
@@ -186,7 +193,7 @@ final class Schedule
         foreach ($dates as $date) {
             $at = new \DateTimeImmutable("$date {$job['time']}:00", $zone);
             $key = "$date {$job['time']}";
-            if ($at->format(self::KEY) === $key && $at >= $from && $job['done'] !== $key
+            if ($at->format(self::KEY) === $key && $at >= $from && $key > $job['done']
                 && $at->getTimestamp() >= $job['created'] + self::LEAD
                 && ($job['days'] === null || in_array((int)$at->format('N'), $job['days'], true))) {
                 return $at;
@@ -221,7 +228,7 @@ final class Schedule
         } catch (Failure) {
             $state = [];
         }
-        return ['announced' => (array)($state['announced'] ?? []), 'last' => (array)($state['last'] ?? [])];
+        return array_map(fn (mixed $part): array => (array)$part, array_replace(['announced' => [], 'failed' => [], 'last' => []], $state));
     }
 
     private static function changeState(callable $change): void
@@ -238,7 +245,7 @@ final class Schedule
     private static function forget(string $id): void
     {
         self::changeState(function (array $state) use ($id): array {
-            unset($state['announced'][$id], $state['last'][$id]);
+            unset($state['announced'][$id], $state['failed'][$id], $state['last'][$id]);
             return $state;
         });
     }
@@ -256,54 +263,73 @@ final class Schedule
         if (!settings()['schedule'] || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
             return false;
         }
-        withLock('tick', function () use ($time): bool {
-            $now = (new \DateTimeImmutable("@$time"))->setTimezone(localZone());
+        $began = hrtime(true);
+        withLock('tick', function () use ($time, $began): bool {
+            $zone = localZone();
+            // A container can take minutes, so the time moves on in between.
+            $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
             $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
-            // Containers first: after a shutdown nothing else would run.
-            uasort($jobs, fn (array $a, array $b): int => self::isPower($a) <=> self::isPower($b));
-            foreach ($jobs as $id => $job) {
-                $id = (string)$id;
-                $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
-                if ($at === null) {
-                    continue;
-                }
-                try {
-                    if ($at <= $now) {
-                        self::due($id, $at->format(self::KEY));
-                    } elseif (self::isPower($job) && $at->getTimestamp() - $time <= self::ANNOUNCE) {
-                        self::announce($id, $job, $at);
+            $power = array_filter($jobs, self::isPower(...));
+            // Announcements first, so that nothing can hold them up. Then the containers: after a shutdown nothing else would run.
+            foreach ($power as $id => $job) {
+                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now) use ($job): void {
+                    if ($at > $now && $at->getTimestamp() - $now->getTimestamp() <= self::ANNOUNCE) {
+                        self::announce($id, $job, $at, $now->getTimestamp());
                     }
-                } catch (\Throwable $e) {
-                    self::finish($id, $job, 'failed', $e instanceof Failure ? $e->reason : 'internal');
-                    logLine("plan $id: " . $e->getMessage());
-                }
+                });
+            }
+            foreach (array_diff_key($jobs, $power) + $power as $id => $job) {
+                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
+                    if ($at <= $now) {
+                        self::due($id, $at->format(self::KEY), $now->getTimestamp());
+                    }
+                });
             }
             return true;
         }, false);
         return self::$hasFinished;
     }
 
-    private static function announce(string $id, array $job, \DateTimeImmutable $at): void
+    /** Passes the next time of a plan on to $step. After a failure this time is over, so there is one message and no late surprise. */
+    private static function attempt(string $id, array $job, \DateTimeImmutable $now, callable $step): void
+    {
+        $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
+        if ($at === null || (self::state()['failed'][$id] ?? '') === $at->format(self::KEY)) {
+            return;
+        }
+        try {
+            $step($id, $at, $now);
+        } catch (\Throwable $e) {
+            logLine("plan $id: " . $e->getMessage());
+            self::changeState(function (array $state) use ($id, $at): array {
+                $state['failed'][$id] = $at->format(self::KEY);
+                return $state;
+            });
+            self::finish($id, $job, 'failed', $e instanceof Failure ? $e->reason : 'internal');
+        }
+    }
+
+    private static function announce(string $id, array $job, \DateTimeImmutable $at, int $time): void
     {
         $key = $at->format(self::KEY);
-        if ($job['skip'] === $key || (self::state()['announced'][$id] ?? '') === $key) {
+        if ($job['skip'] === $key || (self::state()['announced'][$id]['key'] ?? '') === $key) {
             return;
         }
         self::notify(plainT("announce_{$job['action']}", $at->format('H:i')), plainT('announce_note'));
-        self::changeState(function (array $state) use ($id, $key): array {
-            $state['announced'][$id] = $key;
+        self::changeState(function (array $state) use ($id, $key, $time): array {
+            $state['announced'][$id] = ['key' => $key, 'time' => $time];
             return $state;
         });
     }
 
-    private static function due(string $id, string $key): void
+    private static function due(string $id, string $key, int $time): void
     {
         // Look again with the lock held: it may have been changed or cancelled this very second.
         $job = null;
         $isSkipped = false;
         self::change(function (array $jobs) use ($id, $key, &$job, &$isSkipped): array {
             $found = $jobs[$id] ?? null;
-            if ($found === null || !$found['enabled'] || $found['done'] === $key || !str_ends_with($key, " {$found['time']}")
+            if ($found === null || !$found['enabled'] || $found['done'] >= $key || !str_ends_with($key, " {$found['time']}")
                 || ($found['date'] !== null && !str_starts_with($key, $found['date']))
                 || ($found['days'] !== null && !in_array((int)date_create($key)->format('N'), $found['days'], true))) {
                 return $jobs;
@@ -319,16 +345,17 @@ final class Schedule
         if ($isSkipped) {
             self::finish($id, $job, 'skipped', 'cancelled');
         } elseif (self::isPower($job)) {
-            self::power($id, $job, $key);
+            self::power($id, $job, $key, $time);
         } else {
             self::container($id, $job);
         }
     }
 
-    private static function power(string $id, array $job, string $key): void
+    private static function power(string $id, array $job, string $key, int $time): void
     {
+        $announced = self::state()['announced'][$id] ?? null;
         $reason = match (true) {
-            (self::state()['announced'][$id] ?? '') !== $key => 'not_announced',
+            ($announced['key'] ?? '') !== $key, $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
             self::arrayIsBusy() => 'array_busy',
             self::moverRuns() => 'mover',
             default => null,
@@ -359,26 +386,32 @@ final class Schedule
 
     private static function container(string $id, array $job): void
     {
-        $state = self::containerState($job['target']);
+        [$container, $state] = self::containerState($job['target']) ?? ['', ''];
         $verb = substr($job['action'], strlen('container_'));
-        if ($state === null) {
+        $isStopped = in_array($state, ['exited', 'created', 'dead'], true);
+        if ($container === '') {
             self::finish($id, $job, 'failed', 'no_container');
-        } elseif ($verb === 'restart' && $state !== 'running') {
+        } elseif ($verb === 'restart' && ($isStopped || $state === 'paused')) {
             // Someone has stopped it on purpose, so it stays that way.
             self::finish($id, $job, 'skipped', 'not_running');
-        } elseif (($verb === 'start') === ($state === 'running') && $verb !== 'restart') {
+        } elseif ($verb === 'stop' && $isStopped || $verb === 'start' && $state === 'running') {
             self::finish($id, $job, 'done');
         } else {
-            $ok = run(['docker', $verb, '--', $job['target']], 150) !== null;
+            $ok = run(['docker', $verb, '--', $container], 150) !== null;
             self::finish($id, $job, $ok ? 'done' : 'failed', $ok ? '' : 'docker');
         }
     }
 
-    /** Null if there is no such container or Docker does not run. */
-    private static function containerState(string $name): ?string
+    /**
+     * The full id and the state. Null if there is no such container or Docker does not run.
+     *
+     * @return array{string, string}|null
+     */
+    private static function containerState(string $name): ?array
     {
-        $state = trim(run(['docker', 'container', 'inspect', '--format', '{{.State.Status}}', '--', $name], 15) ?? '');
-        return $state === '' ? null : $state;
+        $answer = trim(run(['docker', 'container', 'inspect', '--format', '{{.Id}} {{.State.Status}} {{.Name}}', '--', $name], 15) ?? '');
+        // Docker also takes the beginning of an id for a name, which would be another container.
+        return preg_match('~^([0-9a-f]{64}) ([a-z]+) /(.+)$~D', $answer, $m) === 1 && $m[3] === $name ? [$m[1], $m[2]] : null;
     }
 
     private static function finish(string $id, array $job, string $outcome, string $reason = ''): void

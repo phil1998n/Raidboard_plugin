@@ -25,11 +25,16 @@ L
 cat > /usr/bin/docker <<'L'
 #!/bin/bash
 # one file with the state for each container in /tmp/docker
-echo "$*" >> /tmp/docker.log
-name=${!#}; file=/tmp/docker/$name
+# like the real one it also takes a full id or the beginning of one
+name=${!#}
+if [[ ! -f /tmp/docker/$name ]]; then
+  for f in /tmp/docker/*; do [[ $(basename "$f" | sha256sum) == "$name"* ]] && { name=$(basename "$f"); break; }; done
+fi
+file=/tmp/docker/$name; id=$(sha256sum <<< "$name"); id=${id%% *}
 [[ -f $file ]] || exit 1
+[[ $1 == container ]] || { echo "$1 -- $name" >> /tmp/docker.log; [[ -f /tmp/slow ]] && sleep 6; }
 case $1 in
-container) cat "$file" ;;
+container) echo "$id $(cat "$file") /$name" ;;
 start|restart) echo running > "$file" ;;
 stop) echo exited > "$file" ;;
 esac

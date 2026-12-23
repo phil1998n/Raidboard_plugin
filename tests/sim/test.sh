@@ -158,6 +158,7 @@ tick() { sh "faketime '+$1 minutes' php -q /usr/local/emhttp/plugins/raidboard/s
 every=days=1,2,3,4,5,6,7
 a=aaaaaaaaaaaaaaa1; b=aaaaaaaaaaaaaaa2; c=aaaaaaaaaaaaaaa3; d=aaaaaaaaaaaaaaa4
 clean() { sh 'rm -f /tmp/docker.log /tmp/power.log'; }
+[[ $(cut -d. -f1 /proc/uptime) -ge 600 ]] || echo "NOTE: this machine runs for less than ten minutes. The plugin waits that long, so the next checks will fail. Try again later."
 ok "nothing planned, nothing started" "tick 0; j '.schedule.plans == [] and .schedule.zone == \"Europe/Berlin\"' && ! sh 'ls /tmp/power.log'"
 ok "unknown container refused" "plan $a container_restart nothing \$(in_min 5) $every | grep -q no_container"
 ok "option instead of a name refused" "plan $a container_restart --help \$(in_min 5) $every | grep -q invalid"
@@ -169,7 +170,19 @@ ok "not too early" "! sh 'grep restart /tmp/docker.log'"
 tick 6; tick 7; tick 8
 ok "restarts once" "[[ \$(sh 'grep -c \"^restart -- web\" /tmp/docker.log') == 1 ]]"
 ok "a stopped container stays stopped" "! sh 'grep \"restart -- db\" /tmp/docker.log' && j '.schedule.plans[] | select(.target == \"db\").last | .outcome == \"skipped\" and .reason == \"not_running\"'"
-post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$b" >/dev/null; clean; clear_push
+post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$b" >/dev/null; clean
+sh 'echo restarting > /tmp/docker/web'; plan $a container_stop web "$(in_min 5)" "$every" >/dev/null; tick 6
+ok "stops a container that keeps crashing" "sh 'grep \"^stop -- web\" /tmp/docker.log'"
+post -d "action=plan_remove&id=$a" >/dev/null; sh 'echo running > /tmp/docker/web'; clean
+short=$(printf 'web\n' | sha256sum | cut -c1-8)
+sh "echo running > /tmp/docker/$short"; plan $a container_stop $short "$(in_min 5)" "$every" >/dev/null; sh "rm /tmp/docker/$short"; tick 6
+ok "only the container with exactly this name" "! sh 'ls /tmp/docker.log' && j '.schedule.plans[0].last.reason == \"no_container\"'"
+post -d "action=plan_remove&id=$a" >/dev/null
+plan $a container_restart web "$(in_min 5)" "$every" >/dev/null; plan $c reboot '' "$(in_min 10)" "$every" >/dev/null
+sh 'touch /tmp/slow'; tick 6 & sleep 4
+ok "announces before a slow container" "sh 'grep -q $c /var/run/raidboard/schedule.json && ! grep -q done /var/run/raidboard/schedule.json'"
+wait $!; sh 'rm /tmp/slow'
+post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$c" >/dev/null; clean; clear_push
 ok "shutdown planned" "plan $c shutdown '' \$(in_min 15) $every | jq -e .ok"
 tick 1; ok "no message yet" "[[ -z \$(sh 'ls /tmp/push/*.json 2>/dev/null') ]]"
 tick 7; tick 8; sleep 2
@@ -181,6 +194,8 @@ ok "not again after a restart" "[[ \$(sh 'wc -l < /tmp/power.log') == 1 ]]"
 post -d "action=plan_remove&id=$c" >/dev/null; clean
 plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 16
 ok "not without announcement" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"not_announced\"'"
+post -d "action=plan_remove&id=$c" >/dev/null; plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 14; tick 15
+ok "not right after the announcement" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"not_announced\"'"
 plan $d reboot '' "$(in_min 15)" "date=$(sh 'date -d "+15 minutes" +%F')" >/dev/null; tick 7
 ok "cancelled in time" "post -d 'action=plan_skip&id=$d&value=1' | jq -e .ok && tick 16; ! sh 'ls /tmp/power.log'"
 post -d "action=plan_remove&id=$c" >/dev/null; post -d "action=plan_remove&id=$d" >/dev/null
@@ -188,10 +203,15 @@ plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 7; sh 'sed -i "s/^mdR
 ok "not during a parity check" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_busy\"'"
 sh 'sed -i "s/^mdResyncPos=.*/mdResyncPos=\"0\"/" /var/local/emhttp/var.ini'
 post -d "action=plan_remove&id=$c" >/dev/null; plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 7
-sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'; tick 16; sh 'umount /boot/config'
+sleep 2; clear_push; sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'; tick 16; tick 17; tick 18; sh 'umount /boot/config'; tick 19; sleep 2
 ok "not if it cannot be noted on the boot drive" "! sh 'ls /tmp/power.log'"
+ok "and only one message about it" "[[ \$(inside php /sim/phone.php read | grep -c '^A') == 1 ]]"
+again() { post -d "action=plan_remove&id=$c" >/dev/null; plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 7; }
+again; sh 'cd /boot/config/plugins/raidboard; cp settings.json /tmp/settings; echo junk > settings.json; rm -f /var/run/raidboard/copy-settings.json'; tick 17; collect
+ok "damaged settings: nothing runs" "! sh 'ls /tmp/power.log' && j '.features.schedule.state == \"off\" and .features.push.state == \"off\"'"
+sh 'cp /tmp/settings /boot/config/plugins/raidboard/settings.json'; again
 ok "switched off: nothing runs" "post -d 'action=setting&name=schedule&value=0' | jq -e .ok; tick 17; ! sh 'ls /tmp/power.log'"
-post -d 'action=setting&name=schedule&value=1' >/dev/null
+post -d 'action=setting&name=schedule&value=1' >/dev/null; again
 ok "damaged plans run nothing" "sh 'cp /boot/config/plugins/raidboard/schedule.json /tmp/s; sed -i s/reboot/format/ /boot/config/plugins/raidboard/schedule.json'; tick 17; collect; ! sh 'ls /tmp/power.log' && j '.features.schedule.reason == \"damaged\" and .features.push.state == \"ok\"'"
 sh 'cp /tmp/s /boot/config/plugins/raidboard/schedule.json'; collect
 ok "plans on the settings page" "page | grep -q 'plan_skip'"

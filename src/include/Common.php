@@ -228,13 +228,13 @@ function agentLevels(): array
     );
 }
 
-/** Settings of the plugin. Unknown or damaged values fall back to the safe default. */
+/** Settings of the plugin. If they are there but cannot be read, everything counts as switched off. */
 function settings(): array
 {
     try {
         $stored = stored('settings.json', true) ?? [];
     } catch (Failure) {
-        $stored = [];
+        return array_fill_keys(array_keys(SWITCHES), false);
     }
     return array_combine(array_keys(SWITCHES), array_map(
         fn (string $name, bool $default): bool => ($stored[$name] ?? $default) === true,
@@ -259,11 +259,21 @@ function saveSetting(string $name, bool $value): void
 
 /**
  * Runs a program without a shell in between and returns its output, or null if it fails or takes too long.
+ * It never waits longer than that, not even for a program that the kernel does not let go of.
  *
  * @param non-empty-list<string> $command
  */
 function run(array $command, int $seconds, int $maxBytes = 262144): ?string
 {
+    $marker = RUN_DIR . '/stuck-' . preg_replace('/[^a-z0-9-]/', '', basename($command[0]));
+    if (is_file($marker)) {
+        // The last call may still hang, for example at a graphics card that has failed. Another one would hang as well.
+        [$pid, $start] = explode(' ', (string)@file_get_contents($marker, false, null, 0, 64)) + ['', ''];
+        if ($start !== '' && processStart((int)$pid) === $start) {
+            return null;
+        }
+        @unlink($marker);
+    }
     $process = @proc_open(
         ['timeout', '-k', '2', (string)$seconds, ...$command],
         [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']],
@@ -274,9 +284,39 @@ function run(array $command, int $seconds, int $maxBytes = 262144): ?string
     if ($process === false) {
         return null;
     }
-    $output = (string)stream_get_contents($pipes[1], $maxBytes);
+    stream_set_blocking($pipes[1], false);
+    $output = '';
+    $end = hrtime(true) + ($seconds + 3) * 1000000000;
+    do {
+        // Ask first and read afterwards, so that nothing written just before the end is lost.
+        $status = proc_get_status($process);
+        $read = [$pipes[1]];
+        $none = null;
+        if ($status['running'] && (feof($pipes[1]) || @stream_select($read, $none, $none, 0, 50000) === false)) {
+            usleep(20000);
+        }
+        while (($part = @fread($pipes[1], 65536)) !== false && $part !== '') {
+            $output = substr($output . $part, 0, $maxBytes);
+        }
+    } while ($status['running'] && hrtime(true) < $end);
     fclose($pipes[1]);
-    return proc_close($process) === 0 ? $output : null;
+    if ($status['running']) {
+        $start = processStart($status['pid']);
+        if ($start !== null && is_dir(RUN_DIR)) {
+            @file_put_contents($marker, "{$status['pid']} $start");
+        }
+        logLine(basename($command[0]) . ' does not end');
+        return null;
+    }
+    return $status['exitcode'] === 0 ? $output : null;
+}
+
+/** When a process began, in the kernel's own unit. Tells it apart from a later one with the same number. */
+function processStart(int $pid): ?string
+{
+    $stat = $pid > 0 ? @file_get_contents("/proc/$pid/stat", false, null, 0, 1024) : false;
+    $fields = is_string($stat) ? explode(' ', substr($stat, (int)strrpos($stat, ')') + 2)) : [];
+    return isset($fields[19]) && $fields[0] !== 'Z' ? $fields[19] : null;
 }
 
 /** The server's own time zone. PHP does not know it by itself. */
