@@ -18,6 +18,6 @@ jobs:
       - run: for v in 8.3 8.4 8.5; do docker run --rm -v "$PWD:/p:ro" "php:$v-cli" php -d error_reporting=-1 -d display_errors=1 /p/tests/unit.php || exit 1; done
       - run: python3 build.py 2026.01.01 && xmllint --noout dist/raidboard.plg
       - run: |
-          latest=$(git ls-remote --tags https://github.com/unraid/webgui | grep -oE '[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' | sort -V | sed 's/$/ /' | tail -1 | tr -d ' ')
+          latest=$(git ls-remote --tags https://github.com/unraid/webgui | grep -oE 'refs/tags/([7-9]|[1-9][0-9])\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$' | cut -d/ -f3 | sed 's/-rc/~rc/' | sort -V | tail -1 | sed 's/~rc/-rc/')
           echo "newest tag: $latest"
           bash tests/sim/all.sh dist/raidboard.plg $(printf '%s\n' 7.2.0 7.3.6 7.4.1 "$latest" | sort -u)
