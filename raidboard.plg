@@ -1,0 +1,4072 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
+<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.24c" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
+  launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
+  support="https://github.com/phil1998n/Raidboard_plugin/issues">
+
+<CHANGES><![CDATA[
+###2026.12.24c
+- Unraid finds updates of the plugin by itself
+- Link to the app
+
+###2026.12.24b
+- Installs only under its own file name, so that Unraid never lists it twice and the schedule always runs. An existing second entry is removed, settings are kept
+
+###2026.12.24a
+- First test version: instant messages, SMART values, plugin updates, optional announcement in the home network, dashboard tile
+- History of processor, memory, temperatures and used space for a day, a week and eight weeks
+- Fans, graphics cards and ZFS pools
+- Planned actions: start, stop or restart containers, restart or shut down the server
+- Raidboard symbol
+- Messages also arrive when the boot drive is read-only or missing
+]]></CHANGES>
+
+<FILE Run="/bin/bash" Method="install">
+<INLINE><![CDATA[
+rm -rf /usr/local/raidboard-staging
+
+]]></INLINE>
+</FILE>
+
+<FILE Name="/usr/local/raidboard-staging/LICENSE" Mode="0644">
+<INLINE><![CDATA[
+GNU GENERAL PUBLIC LICENSE
+                       Version 3, 29 June 2007
+
+ Copyright (C) 2007 Free Software Foundation, Inc. <https://fsf.org/>
+ Everyone is permitted to copy and distribute verbatim copies
+ of this license document, but changing it is not allowed.
+
+                            Preamble
+
+  The GNU General Public License is a free, copyleft license for
+software and other kinds of works.
+
+  The licenses for most software and other practical works are designed
+to take away your freedom to share and change the works.  By contrast,
+the GNU General Public License is intended to guarantee your freedom to
+share and change all versions of a program--to make sure it remains free
+software for all its users.  We, the Free Software Foundation, use the
+GNU General Public License for most of our software; it applies also to
+any other work released this way by its authors.  You can apply it to
+your programs, too.
+
+  When we speak of free software, we are referring to freedom, not
+price.  Our General Public Licenses are designed to make sure that you
+have the freedom to distribute copies of free software (and charge for
+them if you wish), that you receive source code or can get it if you
+want it, that you can change the software or use pieces of it in new
+free programs, and that you know you can do these things.
+
+  To protect your rights, we need to prevent others from denying you
+these rights or asking you to surrender the rights.  Therefore, you have
+certain responsibilities if you distribute copies of the software, or if
+you modify it: responsibilities to respect the freedom of others.
+
+  For example, if you distribute copies of such a program, whether
+gratis or for a fee, you must pass on to the recipients the same
+freedoms that you received.  You must make sure that they, too, receive
+or can get the source code.  And you must show them these terms so they
+know their rights.
+
+  Developers that use the GNU GPL protect your rights with two steps:
+(1) assert copyright on the software, and (2) offer you this License
+giving you legal permission to copy, distribute and/or modify it.
+
+  For the developers' and authors' protection, the GPL clearly explains
+that there is no warranty for this free software.  For both users' and
+authors' sake, the GPL requires that modified versions be marked as
+changed, so that their problems will not be attributed erroneously to
+authors of previous versions.
+
+  Some devices are designed to deny users access to install or run
+modified versions of the software inside them, although the manufacturer
+can do so.  This is fundamentally incompatible with the aim of
+protecting users' freedom to change the software.  The systematic
+pattern of such abuse occurs in the area of products for individuals to
+use, which is precisely where it is most unacceptable.  Therefore, we
+have designed this version of the GPL to prohibit the practice for those
+products.  If such problems arise substantially in other domains, we
+stand ready to extend this provision to those domains in future versions
+of the GPL, as needed to protect the freedom of users.
+
+  Finally, every program is threatened constantly by software patents.
+States should not allow patents to restrict development and use of
+software on general-purpose computers, but in those that do, we wish to
+avoid the special danger that patents applied to a free program could
+make it effectively proprietary.  To prevent this, the GPL assures that
+patents cannot be used to render the program non-free.
+
+  The precise terms and conditions for copying, distribution and
+modification follow.
+
+                       TERMS AND CONDITIONS
+
+  0. Definitions.
+
+  "This License" refers to version 3 of the GNU General Public License.
+
+  "Copyright" also means copyright-like laws that apply to other kinds of
+works, such as semiconductor masks.
+
+  "The Program" refers to any copyrightable work licensed under this
+License.  Each licensee is addressed as "you".  "Licensees" and
+"recipients" may be individuals or organizations.
+
+  To "modify" a work means to copy from or adapt all or part of the work
+in a fashion requiring copyright permission, other than the making of an
+exact copy.  The resulting work is called a "modified version" of the
+earlier work or a work "based on" the earlier work.
+
+  A "covered work" means either the unmodified Program or a work based
+on the Program.
+
+  To "propagate" a work means to do anything with it that, without
+permission, would make you directly or secondarily liable for
+infringement under applicable copyright law, except executing it on a
+computer or modifying a private copy.  Propagation includes copying,
+distribution (with or without modification), making available to the
+public, and in some countries other activities as well.
+
+  To "convey" a work means any kind of propagation that enables other
+parties to make or receive copies.  Mere interaction with a user through
+a computer network, with no transfer of a copy, is not conveying.
+
+  An interactive user interface displays "Appropriate Legal Notices"
+to the extent that it includes a convenient and prominently visible
+feature that (1) displays an appropriate copyright notice, and (2)
+tells the user that there is no warranty for the work (except to the
+extent that warranties are provided), that licensees may convey the
+work under this License, and how to view a copy of this License.  If
+the interface presents a list of user commands or options, such as a
+menu, a prominent item in the list meets this criterion.
+
+  1. Source Code.
+
+  The "source code" for a work means the preferred form of the work
+for making modifications to it.  "Object code" means any non-source
+form of a work.
+
+  A "Standard Interface" means an interface that either is an official
+standard defined by a recognized standards body, or, in the case of
+interfaces specified for a particular programming language, one that
+is widely used among developers working in that language.
+
+  The "System Libraries" of an executable work include anything, other
+than the work as a whole, that (a) is included in the normal form of
+packaging a Major Component, but which is not part of that Major
+Component, and (b) serves only to enable use of the work with that
+Major Component, or to implement a Standard Interface for which an
+implementation is available to the public in source code form.  A
+"Major Component", in this context, means a major essential component
+(kernel, window system, and so on) of the specific operating system
+(if any) on which the executable work runs, or a compiler used to
+produce the work, or an object code interpreter used to run it.
+
+  The "Corresponding Source" for a work in object code form means all
+the source code needed to generate, install, and (for an executable
+work) run the object code and to modify the work, including scripts to
+control those activities.  However, it does not include the work's
+System Libraries, or general-purpose tools or generally available free
+programs which are used unmodified in performing those activities but
+which are not part of the work.  For example, Corresponding Source
+includes interface definition files associated with source files for
+the work, and the source code for shared libraries and dynamically
+linked subprograms that the work is specifically designed to require,
+such as by intimate data communication or control flow between those
+subprograms and other parts of the work.
+
+  The Corresponding Source need not include anything that users
+can regenerate automatically from other parts of the Corresponding
+Source.
+
+  The Corresponding Source for a work in source code form is that
+same work.
+
+  2. Basic Permissions.
+
+  All rights granted under this License are granted for the term of
+copyright on the Program, and are irrevocable provided the stated
+conditions are met.  This License explicitly affirms your unlimited
+permission to run the unmodified Program.  The output from running a
+covered work is covered by this License only if the output, given its
+content, constitutes a covered work.  This License acknowledges your
+rights of fair use or other equivalent, as provided by copyright law.
+
+  You may make, run and propagate covered works that you do not
+convey, without conditions so long as your license otherwise remains
+in force.  You may convey covered works to others for the sole purpose
+of having them make modifications exclusively for you, or provide you
+with facilities for running those works, provided that you comply with
+the terms of this License in conveying all material for which you do
+not control copyright.  Those thus making or running the covered works
+for you must do so exclusively on your behalf, under your direction
+and control, on terms that prohibit them from making any copies of
+your copyrighted material outside their relationship with you.
+
+  Conveying under any other circumstances is permitted solely under
+the conditions stated below.  Sublicensing is not allowed; section 10
+makes it unnecessary.
+
+  3. Protecting Users' Legal Rights From Anti-Circumvention Law.
+
+  No covered work shall be deemed part of an effective technological
+measure under any applicable law fulfilling obligations under article
+11 of the WIPO copyright treaty adopted on 20 December 1996, or
+similar laws prohibiting or restricting circumvention of such
+measures.
+
+  When you convey a covered work, you waive any legal power to forbid
+circumvention of technological measures to the extent such circumvention
+is effected by exercising rights under this License with respect to
+the covered work, and you disclaim any intention to limit operation or
+modification of the work as a means of enforcing, against the work's
+users, your or third parties' legal rights to forbid circumvention of
+technological measures.
+
+  4. Conveying Verbatim Copies.
+
+  You may convey verbatim copies of the Program's source code as you
+receive it, in any medium, provided that you conspicuously and
+appropriately publish on each copy an appropriate copyright notice;
+keep intact all notices stating that this License and any
+non-permissive terms added in accord with section 7 apply to the code;
+keep intact all notices of the absence of any warranty; and give all
+recipients a copy of this License along with the Program.
+
+  You may charge any price or no price for each copy that you convey,
+and you may offer support or warranty protection for a fee.
+
+  5. Conveying Modified Source Versions.
+
+  You may convey a work based on the Program, or the modifications to
+produce it from the Program, in the form of source code under the
+terms of section 4, provided that you also meet all of these conditions:
+
+    a) The work must carry prominent notices stating that you modified
+    it, and giving a relevant date.
+
+    b) The work must carry prominent notices stating that it is
+    released under this License and any conditions added under section
+    7.  This requirement modifies the requirement in section 4 to
+    "keep intact all notices".
+
+    c) You must license the entire work, as a whole, under this
+    License to anyone who comes into possession of a copy.  This
+    License will therefore apply, along with any applicable section 7
+    additional terms, to the whole of the work, and all its parts,
+    regardless of how they are packaged.  This License gives no
+    permission to license the work in any other way, but it does not
+    invalidate such permission if you have separately received it.
+
+    d) If the work has interactive user interfaces, each must display
+    Appropriate Legal Notices; however, if the Program has interactive
+    interfaces that do not display Appropriate Legal Notices, your
+    work need not make them do so.
+
+  A compilation of a covered work with other separate and independent
+works, which are not by their nature extensions of the covered work,
+and which are not combined with it such as to form a larger program,
+in or on a volume of a storage or distribution medium, is called an
+"aggregate" if the compilation and its resulting copyright are not
+used to limit the access or legal rights of the compilation's users
+beyond what the individual works permit.  Inclusion of a covered work
+in an aggregate does not cause this License to apply to the other
+parts of the aggregate.
+
+  6. Conveying Non-Source Forms.
+
+  You may convey a covered work in object code form under the terms
+of sections 4 and 5, provided that you also convey the
+machine-readable Corresponding Source under the terms of this License,
+in one of these ways:
+
+    a) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by the
+    Corresponding Source fixed on a durable physical medium
+    customarily used for software interchange.
+
+    b) Convey the object code in, or embodied in, a physical product
+    (including a physical distribution medium), accompanied by a
+    written offer, valid for at least three years and valid for as
+    long as you offer spare parts or customer support for that product
+    model, to give anyone who possesses the object code either (1) a
+    copy of the Corresponding Source for all the software in the
+    product that is covered by this License, on a durable physical
+    medium customarily used for software interchange, for a price no
+    more than your reasonable cost of physically performing this
+    conveying of source, or (2) access to copy the
+    Corresponding Source from a network server at no charge.
+
+    c) Convey individual copies of the object code with a copy of the
+    written offer to provide the Corresponding Source.  This
+    alternative is allowed only occasionally and noncommercially, and
+    only if you received the object code with such an offer, in accord
+    with subsection 6b.
+
+    d) Convey the object code by offering access from a designated
+    place (gratis or for a charge), and offer equivalent access to the
+    Corresponding Source in the same way through the same place at no
+    further charge.  You need not require recipients to copy the
+    Corresponding Source along with the object code.  If the place to
+    copy the object code is a network server, the Corresponding Source
+    may be on a different server (operated by you or a third party)
+    that supports equivalent copying facilities, provided you maintain
+    clear directions next to the object code saying where to find the
+    Corresponding Source.  Regardless of what server hosts the
+    Corresponding Source, you remain obligated to ensure that it is
+    available for as long as needed to satisfy these requirements.
+
+    e) Convey the object code using peer-to-peer transmission, provided
+    you inform other peers where the object code and Corresponding
+    Source of the work are being offered to the general public at no
+    charge under subsection 6d.
+
+  A separable portion of the object code, whose source code is excluded
+from the Corresponding Source as a System Library, need not be
+included in conveying the object code work.
+
+  A "User Product" is either (1) a "consumer product", which means any
+tangible personal property which is normally used for personal, family,
+or household purposes, or (2) anything designed or sold for incorporation
+into a dwelling.  In determining whether a product is a consumer product,
+doubtful cases shall be resolved in favor of coverage.  For a particular
+product received by a particular user, "normally used" refers to a
+typical or common use of that class of product, regardless of the status
+of the particular user or of the way in which the particular user
+actually uses, or expects or is expected to use, the product.  A product
+is a consumer product regardless of whether the product has substantial
+commercial, industrial or non-consumer uses, unless such uses represent
+the only significant mode of use of the product.
+
+  "Installation Information" for a User Product means any methods,
+procedures, authorization keys, or other information required to install
+and execute modified versions of a covered work in that User Product from
+a modified version of its Corresponding Source.  The information must
+suffice to ensure that the continued functioning of the modified object
+code is in no case prevented or interfered with solely because
+modification has been made.
+
+  If you convey an object code work under this section in, or with, or
+specifically for use in, a User Product, and the conveying occurs as
+part of a transaction in which the right of possession and use of the
+User Product is transferred to the recipient in perpetuity or for a
+fixed term (regardless of how the transaction is characterized), the
+Corresponding Source conveyed under this section must be accompanied
+by the Installation Information.  But this requirement does not apply
+if neither you nor any third party retains the ability to install
+modified object code on the User Product (for example, the work has
+been installed in ROM).
+
+  The requirement to provide Installation Information does not include a
+requirement to continue to provide support service, warranty, or updates
+for a work that has been modified or installed by the recipient, or for
+the User Product in which it has been modified or installed.  Access to a
+network may be denied when the modification itself materially and
+adversely affects the operation of the network or violates the rules and
+protocols for communication across the network.
+
+  Corresponding Source conveyed, and Installation Information provided,
+in accord with this section must be in a format that is publicly
+documented (and with an implementation available to the public in
+source code form), and must require no special password or key for
+unpacking, reading or copying.
+
+  7. Additional Terms.
+
+  "Additional permissions" are terms that supplement the terms of this
+License by making exceptions from one or more of its conditions.
+Additional permissions that are applicable to the entire Program shall
+be treated as though they were included in this License, to the extent
+that they are valid under applicable law.  If additional permissions
+apply only to part of the Program, that part may be used separately
+under those permissions, but the entire Program remains governed by
+this License without regard to the additional permissions.
+
+  When you convey a copy of a covered work, you may at your option
+remove any additional permissions from that copy, or from any part of
+it.  (Additional permissions may be written to require their own
+removal in certain cases when you modify the work.)  You may place
+additional permissions on material, added by you to a covered work,
+for which you have or can give appropriate copyright permission.
+
+  Notwithstanding any other provision of this License, for material you
+add to a covered work, you may (if authorized by the copyright holders of
+that material) supplement the terms of this License with terms:
+
+    a) Disclaiming warranty or limiting liability differently from the
+    terms of sections 15 and 16 of this License; or
+
+    b) Requiring preservation of specified reasonable legal notices or
+    author attributions in that material or in the Appropriate Legal
+    Notices displayed by works containing it; or
+
+    c) Prohibiting misrepresentation of the origin of that material, or
+    requiring that modified versions of such material be marked in
+    reasonable ways as different from the original version; or
+
+    d) Limiting the use for publicity purposes of names of licensors or
+    authors of the material; or
+
+    e) Declining to grant rights under trademark law for use of some
+    trade names, trademarks, or service marks; or
+
+    f) Requiring indemnification of licensors and authors of that
+    material by anyone who conveys the material (or modified versions of
+    it) with contractual assumptions of liability to the recipient, for
+    any liability that these contractual assumptions directly impose on
+    those licensors and authors.
+
+  All other non-permissive additional terms are considered "further
+restrictions" within the meaning of section 10.  If the Program as you
+received it, or any part of it, contains a notice stating that it is
+governed by this License along with a term that is a further
+restriction, you may remove that term.  If a license document contains
+a further restriction but permits relicensing or conveying under this
+License, you may add to a covered work material governed by the terms
+of that license document, provided that the further restriction does
+not survive such relicensing or conveying.
+
+  If you add terms to a covered work in accord with this section, you
+must place, in the relevant source files, a statement of the
+additional terms that apply to those files, or a notice indicating
+where to find the applicable terms.
+
+  Additional terms, permissive or non-permissive, may be stated in the
+form of a separately written license, or stated as exceptions;
+the above requirements apply either way.
+
+  8. Termination.
+
+  You may not propagate or modify a covered work except as expressly
+provided under this License.  Any attempt otherwise to propagate or
+modify it is void, and will automatically terminate your rights under
+this License (including any patent licenses granted under the third
+paragraph of section 11).
+
+  However, if you cease all violation of this License, then your
+license from a particular copyright holder is reinstated (a)
+provisionally, unless and until the copyright holder explicitly and
+finally terminates your license, and (b) permanently, if the copyright
+holder fails to notify you of the violation by some reasonable means
+prior to 60 days after the cessation.
+
+  Moreover, your license from a particular copyright holder is
+reinstated permanently if the copyright holder notifies you of the
+violation by some reasonable means, this is the first time you have
+received notice of violation of this License (for any work) from that
+copyright holder, and you cure the violation prior to 30 days after
+your receipt of the notice.
+
+  Termination of your rights under this section does not terminate the
+licenses of parties who have received copies or rights from you under
+this License.  If your rights have been terminated and not permanently
+reinstated, you do not qualify to receive new licenses for the same
+material under section 10.
+
+  9. Acceptance Not Required for Having Copies.
+
+  You are not required to accept this License in order to receive or
+run a copy of the Program.  Ancillary propagation of a covered work
+occurring solely as a consequence of using peer-to-peer transmission
+to receive a copy likewise does not require acceptance.  However,
+nothing other than this License grants you permission to propagate or
+modify any covered work.  These actions infringe copyright if you do
+not accept this License.  Therefore, by modifying or propagating a
+covered work, you indicate your acceptance of this License to do so.
+
+  10. Automatic Licensing of Downstream Recipients.
+
+  Each time you convey a covered work, the recipient automatically
+receives a license from the original licensors, to run, modify and
+propagate that work, subject to this License.  You are not responsible
+for enforcing compliance by third parties with this License.
+
+  An "entity transaction" is a transaction transferring control of an
+organization, or substantially all assets of one, or subdividing an
+organization, or merging organizations.  If propagation of a covered
+work results from an entity transaction, each party to that
+transaction who receives a copy of the work also receives whatever
+licenses to the work the party's predecessor in interest had or could
+give under the previous paragraph, plus a right to possession of the
+Corresponding Source of the work from the predecessor in interest, if
+the predecessor has it or can get it with reasonable efforts.
+
+  You may not impose any further restrictions on the exercise of the
+rights granted or affirmed under this License.  For example, you may
+not impose a license fee, royalty, or other charge for exercise of
+rights granted under this License, and you may not initiate litigation
+(including a cross-claim or counterclaim in a lawsuit) alleging that
+any patent claim is infringed by making, using, selling, offering for
+sale, or importing the Program or any portion of it.
+
+  11. Patents.
+
+  A "contributor" is a copyright holder who authorizes use under this
+License of the Program or a work on which the Program is based.  The
+work thus licensed is called the contributor's "contributor version".
+
+  A contributor's "essential patent claims" are all patent claims
+owned or controlled by the contributor, whether already acquired or
+hereafter acquired, that would be infringed by some manner, permitted
+by this License, of making, using, or selling its contributor version,
+but do not include claims that would be infringed only as a
+consequence of further modification of the contributor version.  For
+purposes of this definition, "control" includes the right to grant
+patent sublicenses in a manner consistent with the requirements of
+this License.
+
+  Each contributor grants you a non-exclusive, worldwide, royalty-free
+patent license under the contributor's essential patent claims, to
+make, use, sell, offer for sale, import and otherwise run, modify and
+propagate the contents of its contributor version.
+
+  In the following three paragraphs, a "patent license" is any express
+agreement or commitment, however denominated, not to enforce a patent
+(such as an express permission to practice a patent or covenant not to
+sue for patent infringement).  To "grant" such a patent license to a
+party means to make such an agreement or commitment not to enforce a
+patent against the party.
+
+  If you convey a covered work, knowingly relying on a patent license,
+and the Corresponding Source of the work is not available for anyone
+to copy, free of charge and under the terms of this License, through a
+publicly available network server or other readily accessible means,
+then you must either (1) cause the Corresponding Source to be so
+available, or (2) arrange to deprive yourself of the benefit of the
+patent license for this particular work, or (3) arrange, in a manner
+consistent with the requirements of this License, to extend the patent
+license to downstream recipients.  "Knowingly relying" means you have
+actual knowledge that, but for the patent license, your conveying the
+covered work in a country, or your recipient's use of the covered work
+in a country, would infringe one or more identifiable patents in that
+country that you have reason to believe are valid.
+
+  If, pursuant to or in connection with a single transaction or
+arrangement, you convey, or propagate by procuring conveyance of, a
+covered work, and grant a patent license to some of the parties
+receiving the covered work authorizing them to use, propagate, modify
+or convey a specific copy of the covered work, then the patent license
+you grant is automatically extended to all recipients of the covered
+work and works based on it.
+
+  A patent license is "discriminatory" if it does not include within
+the scope of its coverage, prohibits the exercise of, or is
+conditioned on the non-exercise of one or more of the rights that are
+specifically granted under this License.  You may not convey a covered
+work if you are a party to an arrangement with a third party that is
+in the business of distributing software, under which you make payment
+to the third party based on the extent of your activity of conveying
+the work, and under which the third party grants, to any of the
+parties who would receive the covered work from you, a discriminatory
+patent license (a) in connection with copies of the covered work
+conveyed by you (or copies made from those copies), or (b) primarily
+for and in connection with specific products or compilations that
+contain the covered work, unless you entered into that arrangement,
+or that patent license was granted, prior to 28 March 2007.
+
+  Nothing in this License shall be construed as excluding or limiting
+any implied license or other defenses to infringement that may
+otherwise be available to you under applicable patent law.
+
+  12. No Surrender of Others' Freedom.
+
+  If conditions are imposed on you (whether by court order, agreement or
+otherwise) that contradict the conditions of this License, they do not
+excuse you from the conditions of this License.  If you cannot convey a
+covered work so as to satisfy simultaneously your obligations under this
+License and any other pertinent obligations, then as a consequence you may
+not convey it at all.  For example, if you agree to terms that obligate you
+to collect a royalty for further conveying from those to whom you convey
+the Program, the only way you could satisfy both those terms and this
+License would be to refrain entirely from conveying the Program.
+
+  13. Use with the GNU Affero General Public License.
+
+  Notwithstanding any other provision of this License, you have
+permission to link or combine any covered work with a work licensed
+under version 3 of the GNU Affero General Public License into a single
+combined work, and to convey the resulting work.  The terms of this
+License will continue to apply to the part which is the covered work,
+but the special requirements of the GNU Affero General Public License,
+section 13, concerning interaction through a network will apply to the
+combination as such.
+
+  14. Revised Versions of this License.
+
+  The Free Software Foundation may publish revised and/or new versions of
+the GNU General Public License from time to time.  Such new versions will
+be similar in spirit to the present version, but may differ in detail to
+address new problems or concerns.
+
+  Each version is given a distinguishing version number.  If the
+Program specifies that a certain numbered version of the GNU General
+Public License "or any later version" applies to it, you have the
+option of following the terms and conditions either of that numbered
+version or of any later version published by the Free Software
+Foundation.  If the Program does not specify a version number of the
+GNU General Public License, you may choose any version ever published
+by the Free Software Foundation.
+
+  If the Program specifies that a proxy can decide which future
+versions of the GNU General Public License can be used, that proxy's
+public statement of acceptance of a version permanently authorizes you
+to choose that version for the Program.
+
+  Later license versions may give you additional or different
+permissions.  However, no additional obligations are imposed on any
+author or copyright holder as a result of your choosing to follow a
+later version.
+
+  15. Disclaimer of Warranty.
+
+  THERE IS NO WARRANTY FOR THE PROGRAM, TO THE EXTENT PERMITTED BY
+APPLICABLE LAW.  EXCEPT WHEN OTHERWISE STATED IN WRITING THE COPYRIGHT
+HOLDERS AND/OR OTHER PARTIES PROVIDE THE PROGRAM "AS IS" WITHOUT WARRANTY
+OF ANY KIND, EITHER EXPRESSED OR IMPLIED, INCLUDING, BUT NOT LIMITED TO,
+THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR
+PURPOSE.  THE ENTIRE RISK AS TO THE QUALITY AND PERFORMANCE OF THE PROGRAM
+IS WITH YOU.  SHOULD THE PROGRAM PROVE DEFECTIVE, YOU ASSUME THE COST OF
+ALL NECESSARY SERVICING, REPAIR OR CORRECTION.
+
+  16. Limitation of Liability.
+
+  IN NO EVENT UNLESS REQUIRED BY APPLICABLE LAW OR AGREED TO IN WRITING
+WILL ANY COPYRIGHT HOLDER, OR ANY OTHER PARTY WHO MODIFIES AND/OR CONVEYS
+THE PROGRAM AS PERMITTED ABOVE, BE LIABLE TO YOU FOR DAMAGES, INCLUDING ANY
+GENERAL, SPECIAL, INCIDENTAL OR CONSEQUENTIAL DAMAGES ARISING OUT OF THE
+USE OR INABILITY TO USE THE PROGRAM (INCLUDING BUT NOT LIMITED TO LOSS OF
+DATA OR DATA BEING RENDERED INACCURATE OR LOSSES SUSTAINED BY YOU OR THIRD
+PARTIES OR A FAILURE OF THE PROGRAM TO OPERATE WITH ANY OTHER PROGRAMS),
+EVEN IF SUCH HOLDER OR OTHER PARTY HAS BEEN ADVISED OF THE POSSIBILITY OF
+SUCH DAMAGES.
+
+  17. Interpretation of Sections 15 and 16.
+
+  If the disclaimer of warranty and limitation of liability provided
+above cannot be given local legal effect according to their terms,
+reviewing courts shall apply local law that most closely approximates
+an absolute waiver of all civil liability in connection with the
+Program, unless a warranty or assumption of liability accompanies a
+copy of the Program in return for a fee.
+
+                     END OF TERMS AND CONDITIONS
+
+            How to Apply These Terms to Your New Programs
+
+  If you develop a new program, and you want it to be of the greatest
+possible use to the public, the best way to achieve this is to make it
+free software which everyone can redistribute and change under these terms.
+
+  To do so, attach the following notices to the program.  It is safest
+to attach them to the start of each source file to most effectively
+state the exclusion of warranty; and each file should have at least
+the "copyright" line and a pointer to where the full notice is found.
+
+    <one line to give the program's name and a brief idea of what it does.>
+    Copyright (C) <year>  <name of author>
+
+    This program is free software: you can redistribute it and/or modify
+    it under the terms of the GNU General Public License as published by
+    the Free Software Foundation, either version 3 of the License, or
+    (at your option) any later version.
+
+    This program is distributed in the hope that it will be useful,
+    but WITHOUT ANY WARRANTY; without even the implied warranty of
+    MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+    GNU General Public License for more details.
+
+    You should have received a copy of the GNU General Public License
+    along with this program.  If not, see <https://www.gnu.org/licenses/>.
+
+Also add information on how to contact you by electronic and paper mail.
+
+  If the program does terminal interaction, make it output a short
+notice like this when it starts in an interactive mode:
+
+    <program>  Copyright (C) <year>  <name of author>
+    This program comes with ABSOLUTELY NO WARRANTY; for details type `show w'.
+    This is free software, and you are welcome to redistribute it
+    under certain conditions; type `show c' for details.
+
+The hypothetical commands `show w' and `show c' should show the appropriate
+parts of the General Public License.  Of course, your program's commands
+might be different; for a GUI interface, you would use an "about box".
+
+  You should also get your employer (if you work as a programmer) or school,
+if any, to sign a "copyright disclaimer" for the program, if necessary.
+For more information on this, and how to apply and follow the GNU GPL, see
+<https://www.gnu.org/licenses/>.
+
+  The GNU General Public License does not permit incorporating your program
+into proprietary programs.  If your program is a subroutine library, you
+may consider it more useful to permit linking proprietary applications with
+the library.  If this is what you want to do, use the GNU Lesser General
+Public License instead of this License.  But first, please read
+<https://www.gnu.org/licenses/why-not-lgpl.html>.
+]]></INLINE>
+<SHA256>605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/README.md" Mode="0644">
+<INLINE><![CDATA[
+**Raidboard**
+
+Optional companion for the Android app [Raidboard](https://github.com/phil1998n/Raidboard): instant messages, history, planned actions, fans, graphics cards and ZFS, SMART values without waking disks, available plugin updates and an optional announcement in the home network. Opens no port and runs no permanent service.
+]]></INLINE>
+<SHA256>8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/Raidboard.page" Mode="0644">
+<INLINE><![CDATA[
+Menu="UserPreferences"
+Title="Raidboard"
+Icon="raidboard.png"
+Tag="raidboard.png"
+Markdown="false"
+---
+<?php
+try {
+    require_once '/usr/local/emhttp/plugins/raidboard/include/View.php';
+    echo \Raidboard\View::settingsPage((string)($var['csrf_token'] ?? ''));
+} catch (\Throwable $e) {
+    error_log('raidboard: ' . $e->getMessage());
+    echo '<p>Raidboard: ', htmlspecialchars($e instanceof \Raidboard\Failure ? $e->reason : 'error'), '</p>';
+}
+?>
+]]></INLINE>
+<SHA256>a0a3343142ac2bccb2520df7c3d477f3f4148691084f53b309daaa6c87cdd5cd</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/RaidboardTile.page" Mode="0644">
+<INLINE><![CDATA[
+Menu="Dashboard:0"
+Markdown="false"
+---
+<?php
+// Whatever goes wrong here, the dashboard itself must still be shown.
+try {
+    require_once '/usr/local/emhttp/plugins/raidboard/include/View.php';
+    $mytiles['raidboard']['column1'] = \Raidboard\View::tile();
+} catch (\Throwable $e) {
+    error_log('raidboard: ' . $e->getMessage());
+}
+?>
+]]></INLINE>
+<SHA256>e100e035d5c45da03c78177ac63c2804809fe0e691c87baad53664549b9ceea0</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/VERSION" Mode="0644">
+<INLINE><![CDATA[
+2026.12.24c
+]]></INLINE>
+<SHA256>d07459dfd13b052299554304ddd1a5721b9df9b2dac50589dfaf732af1ba2175</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/event/stopping_svcs" Mode="0644">
+<INLINE><![CDATA[
+#!/bin/bash
+# Unraid waits for this script while the array stops, so it must be quick and never fail.
+timeout -k 2 10 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/save </dev/null >/dev/null 2>&1
+exit 0
+]]></INLINE>
+<SHA256>95e658eb2c590c06eb65ebaada93b4999dc522687df731fde4dc011842ea0e71</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Collector.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Push.php';
+require_once __DIR__ . '/History.php';
+require_once __DIR__ . '/Schedule.php';
+
+/**
+ * Builds the status file. It only reads what Unraid and the kernel already know: no disk
+ * is touched and nothing is downloaded.
+ *
+ * Anyone with an API key that may read logs can read the result. It must never
+ * contain keys, endpoints, serial numbers or names of phones.
+ */
+final class Collector
+{
+    private const SMART_CACHE = RUN_DIR . '/smart.json';
+    private const PLUGIN_CACHE = RUN_DIR . '/plugins.json';
+    private const AVAHI_DIR = '/etc/avahi/services';
+    private const AVAHI_FILE = self::AVAHI_DIR . '/raidboard.service';
+    private const NVME = [
+        'Critical Warning' => 'criticalWarning',
+        'Available Spare' => 'availableSpare',
+        'Available Spare Threshold' => 'availableSpareThreshold',
+        'Percentage Used' => 'percentageUsed',
+        'Data Units Read' => 'dataUnitsRead',
+        'Data Units Written' => 'dataUnitsWritten',
+        'Power Cycles' => 'powerCycles',
+        'Power On Hours' => 'powerOnHours',
+        'Unsafe Shutdowns' => 'unsafeShutdowns',
+        'Media and Data Integrity Errors' => 'mediaErrors',
+    ];
+
+    /** With $measure = true the history gets a new point. That is only right in the five-minute schedule. */
+    public static function run(bool $measure = false): void
+    {
+        withLock('collect', function () use ($measure): bool {
+            $features = $data = [];
+            // Each part stands alone: if one breaks after an Unraid update, the others go on.
+            foreach (FEATURES as $name) {
+                try {
+                    [$features[$name], $data[$name]] = $name === 'history' ? self::history($measure) : self::$name();
+                    @unlink(RUN_DIR . "/error-$name");
+                } catch (\Throwable $e) {
+                    $reason = $e instanceof Failure ? $e->reason : 'internal';
+                    $features[$name] = ['state' => 'error', 'reason' => $reason];
+                    self::logOnce($name, $e->getMessage());
+                }
+            }
+            ensureDir(STATUS_TMP_DIR);
+            writeJson(STATUS_FILE, [
+                'schema' => SCHEMA,
+                'version' => pluginVersion(),
+                'unraid' => unraidVersion(),
+                'time' => time(),
+                'interval' => COLLECT_INTERVAL,
+                'features' => $features,
+            ] + array_filter($data, fn ($part) => $part !== null), 0600, STATUS_TMP_DIR);
+            return true;
+        }, false);
+    }
+
+    /** The collector runs every five minutes. The same problem belongs in the log only once. */
+    private static function logOnce(string $name, string $text): void
+    {
+        $marker = RUN_DIR . "/error-$name";
+        if (@file_get_contents($marker) !== $text) {
+            @file_put_contents($marker, $text);
+            logLine("$name is not available: $text");
+        }
+    }
+
+    private static function push(): array
+    {
+        if (!settings()['push']) {
+            return [['state' => 'off'], null];
+        }
+        $vapid = Push::vapid();
+        $results = Push::results();
+        $devices = [];
+        foreach (Push::devices() as $id => $device) {
+            $devices[] = [
+                'id' => (string)$id,
+                'state' => Push::isGone($device, $results[$id] ?? null) ? 'gone' : 'active',
+                'level' => $device['level'],
+                'last' => isset($results[$id]) ? [
+                    'time' => $results[$id]['time'],
+                    'outcome' => $results[$id]['outcome'],
+                    'status' => $results[$id]['status'],
+                ] : null,
+            ];
+        }
+        // Without this switch in Unraid's own settings no message ever reaches the plugin.
+        $levels = agentLevels();
+        $state = match (true) {
+            !in_array(true, $levels, true) => ['state' => 'blocked', 'reason' => 'agents_off'],
+            !is_writable(dirname(CONFIG_DIR)) => ['state' => 'ok', 'reason' => 'boot_readonly'],
+            default => ['state' => 'ok'],
+        };
+        return [$state, ['key' => $vapid['public'] ?? null, 'levels' => $levels, 'devices' => $devices]];
+    }
+
+    private static function smart(): array
+    {
+        $dir = EMHTTP_STATE . '/smart';
+        if (!is_dir($dir)) {
+            return [['state' => 'unavailable', 'reason' => 'no_smart'], null];
+        }
+        try {
+            $cache = readJson(self::SMART_CACHE, 1048576) ?? [];
+        } catch (Failure) {
+            $cache = [];
+        }
+        $disks = [];
+        foreach (['disks.ini', 'devs.ini'] as $ini) {
+            foreach (readIni(EMHTTP_STATE . "/$ini") as $disk) {
+                $name = is_array($disk) ? (string)($disk['name'] ?? '') : '';
+                if (preg_match('/^[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}$/D', $name) !== 1
+                    || ($disk['device'] ?? '') === '' || isset($disks[$name]) || count($disks) >= 100) {
+                    continue;
+                }
+                $file = "$dir/$name";
+                $id = (string)($disk['id'] ?? '');
+                $asleep = ($disk['spundown'] ?? '0') === '1';
+                $values = is_file($file) && !is_link($file)
+                    ? self::parseSmart((string)@file_get_contents($file, false, null, 0, 65536)) : null;
+                if ($values !== null) {
+                    $values['time'] = (int)filemtime($file);
+                } elseif (($cache[$name]['disk'] ?? null) === hash('sha256', $id)) {
+                    // Nothing readable right now, most likely because the disk sleeps.
+                    $values = $cache[$name]['values'];
+                }
+                if ($values === null) {
+                    continue;
+                }
+                $disks[$name] = ['disk' => hash('sha256', $id), 'values' => $values, 'asleep' => $asleep];
+            }
+        }
+        writeJson(self::SMART_CACHE, $disks);
+        if (!$disks) {
+            return [['state' => 'unavailable', 'reason' => 'no_smart'], null];
+        }
+        $list = [];
+        foreach ($disks as $name => $disk) {
+            $list[] = ['name' => (string)$name, 'asleep' => $disk['asleep']] + $disk['values'];
+        }
+        return [['state' => 'ok'], $list];
+    }
+
+    /** Understands the output of smartctl for ATA, SAS and NVMe. Returns null if it holds no values. */
+    public static function parseSmart(string $text): ?array
+    {
+        $health = null;
+        $attributes = $nvme = [];
+        foreach (explode("\n", $text) as $line) {
+            $line = rtrim($line);
+            if (preg_match('/^SMART .*: ([A-Z][A-Za-z! ]*)$/', $line, $m)) {
+                $health ??= match (true) {
+                    in_array($m[1], ['PASSED', 'OK'], true) => 'ok',
+                    str_starts_with($m[1], 'FAIL'), $m[1] === 'NOK' => 'failed',
+                    default => null,
+                };
+            } elseif (count($attributes) < 60 && preg_match(
+                '/^\s*(\d{1,3})\s+([A-Za-z0-9_\/-]{1,40})\s+0x[0-9a-f]{4}\s+(\d{1,3})\s+(\d{1,3}|---)\s+(\d{1,3}|---)\s+\S+\s+\S+\s+(\S+)\s+(\d{1,20})/',
+                $line,
+                $m
+            )) {
+                $attributes[] = [
+                    'id' => (int)$m[1],
+                    'name' => $m[2],
+                    'value' => (int)$m[3],
+                    'worst' => is_numeric($m[4]) ? (int)$m[4] : null,
+                    'threshold' => is_numeric($m[5]) ? (int)$m[5] : null,
+                    'failed' => match ($m[6]) {
+                        '-' => null,
+                        'FAILING_NOW' => 'now',
+                        default => 'past',
+                    },
+                    'raw' => $m[7], // text, because it can be larger than what JSON readers keep exactly
+                ];
+            } elseif (preg_match('/^([A-Z][A-Za-z ]{3,40}):\s+(0x[0-9a-f]{2}|[\d,.]{1,30})%?(\s|$)/', $line, $m)
+                && isset(self::NVME[$m[1]])) {
+                $nvme[self::NVME[$m[1]]] = str_replace([',', '.'], '', $m[2]);
+            }
+        }
+        if ($health === null && !$attributes && !$nvme) {
+            return null;
+        }
+        return ['health' => $health, 'attributes' => $attributes, 'nvme' => $nvme ?: null];
+    }
+
+    /** Compares the installed plugins with the files that Unraid's own update check has downloaded. */
+    private static function updates(): array
+    {
+        try {
+            $cache = readJson(self::PLUGIN_CACHE, 1048576) ?? [];
+        } catch (Failure) {
+            $cache = [];
+        }
+        $unraid = unraidVersion();
+        $seen = $list = [];
+        $checked = null;
+        foreach (glob('/var/log/plugins/*.plg') ?: [] as $link) {
+            $name = basename($link, '.plg');
+            if (str_starts_with($name, 'unRAIDServer') || count($list) >= 200) {
+                continue;
+            }
+            $installed = self::plugin($link, $cache, $seen);
+            if ($installed === null) {
+                continue;
+            }
+            $file = "/tmp/plugins/$name.plg";
+            $latest = is_file($file) && !is_link($file) ? self::plugin($file, $cache, $seen) : null;
+            if ($latest !== null) {
+                $checked = max($checked ?? 0, (int)filemtime($file));
+            }
+            // Same rules as Unraid: compare as text and respect the supported versions.
+            $newer = $latest !== null && strcmp($latest['version'], $installed['version']) > 0
+                && ($latest['min'] === '' || version_compare($unraid, $latest['min'], '>='))
+                && ($latest['max'] === '' || version_compare($unraid, $latest['max'], '<='));
+            $list[] = [
+                'name' => plainText($name, 80),
+                'installed' => $installed['version'],
+                'available' => $newer ? $latest['version'] : null,
+            ];
+        }
+        writeJson(self::PLUGIN_CACHE, $seen);
+        $state = $checked === null ? ['state' => 'waiting', 'reason' => 'never_checked'] : ['state' => 'ok'];
+        return [$state, ['checked' => $checked, 'plugins' => $list]];
+    }
+
+    /** @return array{version: string, min: string, max: string}|null */
+    private static function plugin(string $path, array $cache, array &$seen): ?array
+    {
+        $stat = @stat($path);
+        if ($stat === false || $stat['size'] > 8388608) {
+            return null;
+        }
+        $mark = "{$stat['ino']}-{$stat['size']}-{$stat['mtime']}";
+        if (($cache[$path]['mark'] ?? null) === $mark) {
+            $seen[$path] = $cache[$path];
+            return $seen[$path]['plugin'];
+        }
+        $previous = libxml_use_internal_errors(true);
+        $xml = simplexml_load_file($path, \SimpleXMLElement::class, LIBXML_NONET);
+        libxml_clear_errors();
+        libxml_use_internal_errors($previous);
+        $plugin = null;
+        if ($xml !== false && (string)$xml['version'] !== '') {
+            $plugin = [
+                'version' => plainText((string)$xml['version'], 40),
+                'min' => plainText((string)$xml['min'], 20),
+                'max' => plainText((string)($xml['max'] ?? $xml['Unraid'] ?? ''), 20),
+            ];
+        }
+        $seen[$path] = ['mark' => $mark, 'plugin' => $plugin];
+        return $plugin;
+    }
+
+    private static function fans(): array
+    {
+        $fans = Sensors::fans();
+        return $fans ? [['state' => 'ok'], $fans] : [['state' => 'unavailable', 'reason' => 'no_fans'], null];
+    }
+
+    private static function gpu(): array
+    {
+        $gpus = Sensors::gpus();
+        return $gpus ? [['state' => 'ok'], $gpus] : [['state' => 'unavailable', 'reason' => 'no_gpu'], null];
+    }
+
+    private static function zfs(): array
+    {
+        $zfs = Sensors::zfs();
+        return $zfs !== null ? [['state' => 'ok'], $zfs] : [['state' => 'unavailable', 'reason' => 'no_zfs'], null];
+    }
+
+    /** The values themselves are in files of their own, because they are larger and rarely needed. */
+    private static function history(bool $measure): array
+    {
+        if (!settings()['history']) {
+            foreach (array_keys(History::TIERS) as $tier) {
+                @unlink(History::publicFile($tier));
+            }
+            return [['state' => 'off'], null];
+        }
+        if ($measure) {
+            History::collect();
+        }
+        $files = array_filter(array_keys(History::TIERS), fn (string $tier): bool => is_file(History::publicFile($tier)));
+        return [$files ? ['state' => 'ok'] : ['state' => 'waiting'], null];
+    }
+
+    private static function schedule(): array
+    {
+        return settings()['schedule'] ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
+    }
+
+    /** Announces the address of the web interface through the mDNS service that Unraid already runs. */
+    private static function discovery(): array
+    {
+        if (!settings()['discovery']) {
+            if (is_file(self::AVAHI_FILE)) {
+                @unlink(self::AVAHI_FILE);
+            }
+            return [['state' => 'off'], null];
+        }
+        if (!is_dir(self::AVAHI_DIR)) {
+            return [['state' => 'unavailable', 'reason' => 'no_mdns'], null];
+        }
+        $nginx = readIni(EMHTTP_STATE . '/nginx.ini')[''] ?? readIni(EMHTTP_STATE . '/nginx.ini');
+        $https = ($nginx['NGINX_USESSL'] ?? 'no') !== 'no';
+        $port = (int)($nginx[$https ? 'NGINX_PORTSSL' : 'NGINX_PORT'] ?? 0);
+        if ($port < 1 || $port > 65535) {
+            return [['state' => 'error', 'reason' => 'no_port'], null];
+        }
+        $xml = "<?xml version=\"1.0\" standalone='no'?>\n"
+            . "<!DOCTYPE service-group SYSTEM \"avahi-service.dtd\">\n"
+            . "<service-group>\n  <name replace-wildcards=\"yes\">%h</name>\n  <service>\n"
+            . "    <type>_raidboard._tcp</type>\n    <port>$port</port>\n"
+            . '    <txt-record>v=' . SCHEMA . "</txt-record>\n    <txt-record>https=" . ($https ? 1 : 0)
+            . "</txt-record>\n  </service>\n</service-group>\n";
+        // avahi watches the folder, so write only when something changed.
+        if (@file_get_contents(self::AVAHI_FILE) !== $xml) {
+            writeAtomic(self::AVAHI_FILE, $xml, 0644);
+        }
+        return [['state' => 'ok'], null];
+    }
+}
+]]></INLINE>
+<SHA256>7f0a6f9587bc7f6972fe36b7282ce6c490da5cddffbb560321f9b4742ddcafb7</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Common.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+const SCHEMA = 1;                                              // format of the status file
+const PLUGIN_DIR = '/usr/local/emhttp/plugins/raidboard';
+const CONFIG_DIR = '/boot/config/plugins/raidboard';           // flash drive: write rarely
+const RUN_DIR = '/var/run/raidboard';                          // memory: queue, locks, last results
+const STATUS_FILE = '/var/log/raidboard.json';                 // read by the app through the Unraid API
+const STATUS_TMP_DIR = '/var/log/raidboard';
+const EMHTTP_STATE = '/var/local/emhttp';
+const DYNAMIX_CFG = '/boot/config/plugins/dynamix/dynamix.cfg';
+const DYNAMIX_DEFAULTS = '/usr/local/emhttp/plugins/dynamix/default.cfg';
+const LEVELS = ['normal' => 0, 'warning' => 1, 'alert' => 2];
+const COLLECT_INTERVAL = 300;
+const FEATURES = ['push', 'smart', 'updates', 'discovery', 'fans', 'gpu', 'zfs', 'history', 'schedule'];
+const SWITCHES = ['push' => true, 'discovery' => false, 'history' => true, 'schedule' => true]; // and what holds at first
+
+/** An expected failure with a stable code that the app and the pages can translate. */
+final class Failure extends \RuntimeException
+{
+    public function __construct(public readonly string $reason, string $detail = '')
+    {
+        parent::__construct($detail === '' ? $reason : "$reason: $detail");
+    }
+}
+
+function logLine(string $message): void
+{
+    $clean = preg_replace('/[^\x20-\x7e]/', '?', substr($message, 0, 300));
+    exec('logger -t raidboard -- ' . escapeshellarg($clean) . ' 2>/dev/null');
+}
+
+function pluginVersion(): string
+{
+    $version = @file_get_contents(PLUGIN_DIR . '/VERSION', false, null, 0, 32);
+    return is_string($version) ? trim($version) : '';
+}
+
+function ensureDir(string $dir): void
+{
+    if (is_link($dir) || (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir))) {
+        throw new Failure('storage', $dir);
+    }
+}
+
+/**
+ * Replaces a file in one step, so that readers see the old or the new content
+ * and a power cut never leaves half a file behind.
+ */
+function writeAtomic(string $path, string $data, int $mode = 0600, ?string $tmpDir = null): void
+{
+    $tmp = ($tmpDir ?? dirname($path)) . '/.tmp-' . bin2hex(random_bytes(6));
+    $handle = @fopen($tmp, 'xb');
+    if ($handle === false) {
+        throw new Failure('storage', $path);
+    }
+    @chmod($tmp, $mode); // no effect on the FAT flash drive, which only root can read anyway
+    $ok = @fwrite($handle, $data) === strlen($data) && @fflush($handle) && @fsync($handle);
+    $ok = @fclose($handle) && $ok;
+    if (!$ok || !@rename($tmp, $path)) {
+        @unlink($tmp);
+        throw new Failure('storage', $path);
+    }
+}
+
+function encodeJson(array $data): string
+{
+    return json_encode(
+        $data,
+        JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE | JSON_THROW_ON_ERROR
+    );
+}
+
+function writeJson(string $path, array $data, int $mode = 0600, ?string $tmpDir = null): void
+{
+    writeAtomic($path, encodeJson($data) . "\n", $mode, $tmpDir);
+}
+
+/** Returns null when the file does not exist and fails when it exists but cannot be used. */
+function readJson(string $path, int $maxBytes = 262144): ?array
+{
+    clearstatcache(true, $path);
+    if (!file_exists($path)) {
+        return null;
+    }
+    $raw = is_file($path) ? @file_get_contents($path, false, null, 0, $maxBytes + 1) : false;
+    if ($raw === false || strlen($raw) > $maxBytes) {
+        throw new Failure('storage', $path);
+    }
+    $data = json_decode($raw, true, 32);
+    if (!is_array($data)) {
+        throw new Failure('damaged', $path);
+    }
+    return $data;
+}
+
+/** The boot drive can drop out while the server keeps running. Then its folders are gone. */
+function bootDriveThere(): bool
+{
+    clearstatcache(true);
+    return is_dir(dirname(CONFIG_DIR));
+}
+
+function ensureConfigDir(): void
+{
+    if (!bootDriveThere()) {
+        throw new Failure('boot_missing');
+    }
+    ensureDir(CONFIG_DIR);
+}
+
+/**
+ * Reads one of the plugin's own files from the boot drive and keeps a copy in memory.
+ * With $orCopy = true the copy steps in when the drive or the file cannot be read.
+ */
+function stored(string $name, bool $orCopy = false): ?array
+{
+    $copy = RUN_DIR . "/copy-$name";
+    try {
+        $data = readJson(CONFIG_DIR . "/$name");
+        // The plugin never deletes these files. If one is gone but was there before, the drive has a problem.
+        if ($data === null && (!bootDriveThere() || is_file($copy))) {
+            throw new Failure('boot_missing');
+        }
+    } catch (Failure $e) {
+        if ($orCopy && ($data = readJson($copy)) !== null) {
+            return $data;
+        }
+        throw $e;
+    }
+    if ($data !== null) {
+        keepCopy($name, $data);
+    }
+    return $data;
+}
+
+function keepCopy(string $name, array $data): void
+{
+    $copy = RUN_DIR . "/copy-$name";
+    try {
+        if (@file_get_contents($copy) !== encodeJson($data) . "\n") {
+            ensureDir(RUN_DIR);
+            writeJson($copy, $data);
+        }
+    } catch (\Throwable) {
+        @unlink($copy); // no copy is better than an old one
+    }
+}
+
+function store(string $name, array $data): void
+{
+    ensureConfigDir();
+    writeJson(CONFIG_DIR . "/$name", $data);
+    keepCopy($name, $data);
+}
+
+/** Runs $work while holding a lock. With $wait = false it returns null if the lock is taken. */
+function withLock(string $name, callable $work, bool $wait = true): mixed
+{
+    ensureDir(RUN_DIR);
+    $handle = @fopen(RUN_DIR . "/$name.lock", 'cb');
+    if ($handle === false) {
+        throw new Failure('storage', "$name.lock");
+    }
+    try {
+        // Never wait without a limit: a page or a notification must not hang.
+        for ($i = 0; !flock($handle, LOCK_EX | LOCK_NB); $i++) {
+            if (!$wait) {
+                return null;
+            }
+            if ($i >= 50) {
+                throw new Failure('busy', $name);
+            }
+            usleep(100000);
+        }
+        return $work();
+    } finally {
+        fclose($handle);
+    }
+}
+
+function readIni(string $path): array
+{
+    if (!is_file($path)) {
+        return [];
+    }
+    $data = @parse_ini_file($path, true, INI_SCANNER_RAW);
+    return is_array($data) ? $data : [];
+}
+
+/** One line of plain text without control characters, cut to $max characters. */
+function plainText(string $text, int $max): string
+{
+    $text = mb_scrub($text, 'UTF-8');
+    $text = trim(preg_replace('/[\p{C}\s]+/u', ' ', $text) ?? '');
+    return mb_strlen($text) > $max ? mb_substr($text, 0, $max - 1) . '…' : $text;
+}
+
+function unraidVersion(): string
+{
+    return plainText((string)(readIni('/etc/unraid-version')['version'] ?? ''), 32);
+}
+
+function serverName(): string
+{
+    return plainText((string)(readIni(EMHTTP_STATE . '/var.ini')['NAME'] ?? 'Tower'), 40);
+}
+
+function dynamixSetting(string $section, string $key): string
+{
+    static $merged = null;
+    $merged ??= array_replace_recursive(readIni(DYNAMIX_DEFAULTS), readIni(DYNAMIX_CFG));
+    $value = $merged[$section][$key] ?? '';
+    return is_string($value) ? $value : '';
+}
+
+/** Which levels Unraid hands over to notification agents at all. */
+function agentLevels(): array
+{
+    return array_map(
+        fn (string $level): bool => ((int)dynamixSetting('notify', $level) & 4) === 4,
+        array_combine(array_keys(LEVELS), array_keys(LEVELS))
+    );
+}
+
+/** Settings of the plugin. If they are there but cannot be read, everything counts as switched off. */
+function settings(): array
+{
+    try {
+        $stored = stored('settings.json', true) ?? [];
+    } catch (Failure) {
+        return array_fill_keys(array_keys(SWITCHES), false);
+    }
+    return array_combine(array_keys(SWITCHES), array_map(
+        fn (string $name, bool $default): bool => ($stored[$name] ?? $default) === true,
+        array_keys(SWITCHES),
+        SWITCHES
+    ));
+}
+
+function saveSetting(string $name, bool $value): void
+{
+    withLock('config', function () use ($name, $value): void {
+        $settings = settings();
+        if (!array_key_exists($name, $settings)) {
+            throw new Failure('invalid', 'setting');
+        }
+        if ($settings[$name] !== $value) {
+            $settings[$name] = $value;
+            store('settings.json', $settings);
+        }
+    });
+}
+
+/**
+ * Runs a program without a shell in between and returns its output, or null if it fails or takes too long.
+ * It never waits longer than that, not even for a program that the kernel does not let go of.
+ *
+ * @param non-empty-list<string> $command
+ */
+function run(array $command, int $seconds, int $maxBytes = 262144): ?string
+{
+    $marker = RUN_DIR . '/stuck-' . preg_replace('/[^a-z0-9-]/', '', basename($command[0]));
+    if (is_file($marker)) {
+        // The last call may still hang, for example at a graphics card that has failed. Another one would hang as well.
+        [$pid, $start] = explode(' ', (string)@file_get_contents($marker, false, null, 0, 64)) + ['', ''];
+        if ($start !== '' && processStart((int)$pid) === $start) {
+            return null;
+        }
+        @unlink($marker);
+    }
+    $process = @proc_open(
+        ['timeout', '-k', '2', (string)$seconds, ...$command],
+        [['file', '/dev/null', 'r'], ['pipe', 'w'], ['file', '/dev/null', 'w']],
+        $pipes,
+        '/',
+        ['PATH' => '/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL' => 'C.UTF-8']
+    );
+    if ($process === false) {
+        return null;
+    }
+    stream_set_blocking($pipes[1], false);
+    $output = '';
+    $end = hrtime(true) + ($seconds + 3) * 1000000000;
+    do {
+        // Ask first and read afterwards, so that nothing written just before the end is lost.
+        $status = proc_get_status($process);
+        $read = [$pipes[1]];
+        $none = null;
+        if ($status['running'] && (feof($pipes[1]) || @stream_select($read, $none, $none, 0, 50000) === false)) {
+            usleep(20000);
+        }
+        while (($part = @fread($pipes[1], 65536)) !== false && $part !== '') {
+            $output = substr($output . $part, 0, $maxBytes);
+        }
+    } while ($status['running'] && hrtime(true) < $end);
+    fclose($pipes[1]);
+    if ($status['running']) {
+        $start = processStart($status['pid']);
+        if ($start !== null && is_dir(RUN_DIR)) {
+            @file_put_contents($marker, "{$status['pid']} $start");
+        }
+        logLine(basename($command[0]) . ' does not end');
+        return null;
+    }
+    return $status['exitcode'] === 0 ? $output : null;
+}
+
+/** When a process began, in the kernel's own unit. Tells it apart from a later one with the same number. */
+function processStart(int $pid): ?string
+{
+    $stat = $pid > 0 ? @file_get_contents("/proc/$pid/stat", false, null, 0, 1024) : false;
+    $fields = is_string($stat) ? explode(' ', substr($stat, (int)strrpos($stat, ')') + 2)) : [];
+    return isset($fields[19]) && $fields[0] !== 'Z' ? $fields[19] : null;
+}
+
+/** The server's own time zone. PHP does not know it by itself. */
+function localZone(): \DateTimeZone
+{
+    try {
+        $zone = new \DateTimeZone((string)(readIni(EMHTTP_STATE . '/var.ini')['timeZone'] ?? ''));
+    } catch (\Exception) {
+        throw new Failure('no_zone');
+    }
+    // If the system thinks otherwise, a time would mean something else than expected.
+    if ((new \DateTimeImmutable('now', $zone))->format('O') !== trim(run(['date', '+%z'], 5) ?? '')) {
+        throw new Failure('no_zone');
+    }
+    return $zone;
+}
+
+/** Starts one of the plugin's own scripts without waiting for it. */
+function startScript(string $name): void
+{
+    if (preg_match('/^[a-z]+$/D', $name) !== 1) {
+        throw new Failure('invalid', 'script');
+    }
+    exec('setsid timeout 120 /usr/bin/php -q ' . escapeshellarg(PLUGIN_DIR . "/scripts/$name")
+        . ' </dev/null >/dev/null 2>&1 &');
+}
+]]></INLINE>
+<SHA256>de13ba7d0395bf486e48794069b5ed8f75e956f37becade6acc66e64982581d5</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/History.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Sensors.php';
+
+/**
+ * Measured values of the last day, week and eight weeks, each with a fixed number of points.
+ * Kept in memory. A packed copy goes to the boot drive once a day and when the array stops.
+ */
+final class History
+{
+    /** Step in seconds and number of points. Every step is a multiple of the one before. */
+    public const TIERS = ['day' => [300, 288], 'week' => [1800, 336], 'weeks' => [10800, 448]];
+    private const FILE = RUN_DIR . '/history.json';
+    private const SAVED = CONFIG_DIR . '/history.json.gz';
+    private const MAX_BYTES = 4194304;
+    private const MAX_SERIES = 60;
+    private const SAVE_INTERVAL = 86400;
+
+    public static function publicFile(string $tier): string
+    {
+        return "/var/log/raidboard-$tier.json";
+    }
+
+    private static function valid(mixed $data): bool
+    {
+        if (!is_array($data) || !is_array($data['tiers'] ?? null)) {
+            return false;
+        }
+        foreach (self::TIERS as $name => [, $count]) {
+            $tier = $data['tiers'][$name] ?? null;
+            if (!is_array($tier) || !is_int($tier['end'] ?? null) || !is_array($tier['series'] ?? null)) {
+                return false;
+            }
+            foreach ($tier['series'] as $values) {
+                if (!is_array($values) || !array_is_list($values) || count($values) !== $count) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    }
+
+    private static function load(): array
+    {
+        try {
+            $data = readJson(self::FILE, self::MAX_BYTES);
+        } catch (Failure) {
+            $data = null;
+        }
+        if (self::valid($data)) {
+            return $data;
+        }
+        $packed = is_file(self::SAVED) ? @file_get_contents(self::SAVED, false, null, 0, 1048576) : false;
+        $text = is_string($packed) ? @gzdecode($packed, self::MAX_BYTES) : false;
+        $data = is_string($text) ? json_decode($text, true, 32) : null;
+        if (self::valid($data)) {
+            unset($data['cpu']); // the counters start again with the server
+            return $data;
+        }
+        return ['tiers' => array_map(fn (): array => ['end' => 0, 'series' => []], self::TIERS), 'saved' => time(), 'behind' => 0];
+    }
+
+    /** Takes one measurement and writes the files for the app. */
+    public static function collect(): void
+    {
+        $data = self::load();
+        $stat = preg_match('/^cpu\s+([\d ]+)/', (string)@file_get_contents('/proc/stat', false, null, 0, 512), $m) === 1
+            ? array_map('intval', explode(' ', trim($m[1]))) : [];
+        $values = self::measure($data['cpu'] ?? null, $stat);
+        $data['cpu'] = $stat;
+        $data = self::add($data, $values, time());
+        ensureDir(STATUS_TMP_DIR);
+        foreach (self::TIERS as $name => [$step, $count]) {
+            $tier = $data['tiers'][$name];
+            writeJson(self::publicFile($name), [
+                'schema' => SCHEMA, 'step' => $step, 'start' => ($tier['end'] - $count + 1) * $step, 'series' => (object)$tier['series'],
+            ], 0600, STATUS_TMP_DIR);
+        }
+        if (time() - (int)($data['saved'] ?? 0) >= self::SAVE_INTERVAL) {
+            $data['saved'] = time();
+            self::write($data);
+        }
+        writeJson(self::FILE, $data);
+    }
+
+    /** Called when the array stops, so that a normal restart loses nothing. */
+    public static function save(): void
+    {
+        $data = readJson(self::FILE, self::MAX_BYTES);
+        if (self::valid($data)) {
+            self::write($data);
+        }
+    }
+
+    private static function write(array $data): void
+    {
+        try {
+            ensureConfigDir();
+            writeAtomic(self::SAVED, (string)gzencode(encodeJson($data), 6));
+        } catch (Failure $e) {
+            logLine('history not saved: ' . $e->getMessage());
+        }
+    }
+
+    /** @return array<string, int|float> */
+    private static function measure(?array $before, array $stat): array
+    {
+        $values = ['cpu' => self::cpuLoad($before, $stat)];
+        $memory = (string)@file_get_contents('/proc/meminfo', false, null, 0, 4096);
+        if (preg_match('/^MemTotal:\s+(\d+)/m', $memory, $total) === 1 && preg_match('/^MemAvailable:\s+(\d+)/m', $memory, $free) === 1
+            && (int)$total[1] > 0) {
+            $values['ram'] = 100 - 100 * (int)$free[1] / (int)$total[1];
+        }
+        $values['cpuTemp'] = Sensors::cpuTemperature();
+        foreach (Sensors::gpus() as $i => $gpu) {
+            $values["gpuLoad:$i"] = $gpu['load'];
+            $values["gpuTemp:$i"] = $gpu['temperature'];
+        }
+        $used = $size = [];
+        foreach (readIni(EMHTTP_STATE . '/disks.ini') as $disk) {
+            $name = is_array($disk) ? (string)($disk['name'] ?? '') : '';
+            if (!is_array($disk) || preg_match('/^[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,63}$/D', $name) !== 1) {
+                continue;
+            }
+            if (is_numeric($disk['temp'] ?? null) && ($disk['type'] ?? '') !== 'Flash') {
+                $values["temp:$name"] = (int)$disk['temp'];
+            }
+            $group = match ($disk['type'] ?? '') {
+                'Data' => 'array',
+                'Cache' => $name,
+                default => null,
+            };
+            if ($group !== null && is_numeric($disk['fsUsed'] ?? null) && is_numeric($disk['fsFree'] ?? null)) {
+                $used[$group] = ($used[$group] ?? 0) + (float)$disk['fsUsed'];
+                $size[$group] = ($size[$group] ?? 0) + (float)$disk['fsUsed'] + (float)$disk['fsFree'];
+            }
+        }
+        foreach ($size as $group => $bytes) {
+            if ($bytes > 0) {
+                $values["use:$group"] = 100 * $used[$group] / $bytes;
+            }
+        }
+        return array_filter($values, fn ($value): bool => $value !== null);
+    }
+
+    /** Load of the processor in percent since the last run. */
+    public static function cpuLoad(?array $before, array $now): ?float
+    {
+        if ($before === null || count($now) < 5 || count($before) !== count($now)) {
+            return null;
+        }
+        // guest time is already part of user time
+        $total = array_sum(array_slice($now, 0, 8)) - array_sum(array_slice($before, 0, 8));
+        $idle = $now[3] + $now[4] - $before[3] - $before[4];
+        return $total > 0 && $idle >= 0 && $idle <= $total ? 100 - 100 * $idle / $total : null;
+    }
+
+    /** Adds one measurement. Works on its input only, so it can be tested with any time. */
+    public static function add(array $data, array $values, int $time): array
+    {
+        $end = $data['tiers']['day']['end'];
+        $now = intdiv($time, self::TIERS['day'][0]);
+        if ($now < $end) {
+            // After a start the clock can be wrong for a moment. Give it an hour before the newer values go.
+            $data['behind'] = (int)($data['behind'] ?? 0) + 1;
+            if ($data['behind'] < 12) {
+                return $data;
+            }
+        }
+        $data['behind'] = 0;
+        $finer = null;
+        foreach (self::TIERS as $name => [$step, $count]) {
+            $tier = &$data['tiers'][$name];
+            $index = intdiv($time, $step);
+            $tier['series'] = self::shift($tier['series'], $index - $tier['end'], $count);
+            $tier['end'] = $index;
+            if ($finer === null) {
+                foreach ($values as $key => $value) {
+                    if (isset($tier['series'][$key]) || count($tier['series']) < self::MAX_SERIES) {
+                        $tier['series'][$key] ??= array_fill(0, $count, null);
+                        $tier['series'][$key][$count - 1] = self::round($value);
+                    }
+                }
+            } else {
+                // The newest point of this level is made from the points of the level before that belong to it.
+                [$fineName, $fineStep, $fineCount] = $finer;
+                $points = intdiv($time, $fineStep) - intdiv($index * $step, $fineStep) + 1;
+                foreach ($data['tiers'][$fineName]['series'] as $key => $all) {
+                    $part = array_filter(array_slice($all, -min($points, $fineCount)), fn ($value): bool => $value !== null);
+                    if ($part && (isset($tier['series'][$key]) || count($tier['series']) < self::MAX_SERIES)) {
+                        $tier['series'][$key] ??= array_fill(0, $count, null);
+                        $isPeak = preg_match('/^(cpuTemp$|gpuTemp:|temp:)/', $key) === 1;
+                        $tier['series'][$key][$count - 1] = self::round($isPeak ? max($part) : array_sum($part) / count($part));
+                    }
+                }
+            }
+            $finer = [$name, $step, $count];
+            unset($tier);
+        }
+        return $data;
+    }
+
+    private static function round(int|float $value): int|float
+    {
+        $rounded = round($value, 1);
+        return $rounded === floor($rounded) ? (int)$rounded : $rounded;
+    }
+
+    /** Moves every series on by $by points. Series without any value left are dropped. */
+    private static function shift(array $series, int $by, int $count): array
+    {
+        if ($by !== 0) {
+            foreach ($series as $key => $values) {
+                $kept = $by > 0 ? array_slice($values, min($by, $count)) : array_slice($values, 0, max(0, $count + $by));
+                $gap = array_fill(0, $count - count($kept), null);
+                $series[$key] = $by > 0 ? [...$kept, ...$gap] : [...$gap, ...$kept];
+            }
+        }
+        return array_filter($series, fn (array $values): bool => (bool)array_filter($values, fn ($value): bool => $value !== null));
+    }
+}
+]]></INLINE>
+<SHA256>8df73531db02452f1bff6bd03353b3890152d0437dc6195724817715b40abc33</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Push.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Common.php';
+require_once __DIR__ . '/WebPush.php';
+
+/** Registered phones and the queue of messages that still have to be delivered. */
+final class Push
+{
+    private const RESULTS_FILE = RUN_DIR . '/results.json';
+    private const QUEUE_DIR = RUN_DIR . '/queue';
+    public const MAX_DEVICES = 10;
+    private const MAX_QUEUE = 200;
+    private const MAX_AGE = 86400;
+    private const RUN_SECONDS = 90;
+
+    /** The server's own key pair, or null as long as no phone has asked for it. */
+    public static function vapid(bool $orCopy = false): ?array
+    {
+        $key = stored('vapid.json', $orCopy);
+        if ($key !== null && (!is_string($key['private'] ?? null) || !is_string($key['public'] ?? null))) {
+            throw new Failure('damaged', 'vapid.json');
+        }
+        return $key;
+    }
+
+    /** Creates the key pair once. Replacing it would cut off every phone, so that never happens silently. */
+    public static function ensureKey(): array
+    {
+        return self::vapid() ?? withLock('config', function (): array {
+            if ($key = self::vapid()) {
+                return $key;
+            }
+            $key = WebPush::createKey();
+            store('vapid.json', $key);
+            return $key;
+        });
+    }
+
+    /** @return array<array> phones by id. PHP turns ids made of digits into numbers, so cast them before use. */
+    public static function devices(bool $orCopy = false): array
+    {
+        return array_filter(stored('devices.json', $orCopy) ?? [], fn ($device) => is_array($device)
+            && is_string($device['endpoint'] ?? null) && is_string($device['p256dh'] ?? null)
+            && is_string($device['auth'] ?? null) && isset(LEVELS[$device['level'] ?? '']));
+    }
+
+    private static function changeDevices(callable $change): void
+    {
+        withLock('config', function () use ($change): void {
+            $before = self::devices();
+            $after = $change($before);
+            if ($after !== $before) {
+                store('devices.json', $after);
+            }
+        });
+    }
+
+    /** The app knows its own client value and can therefore find itself in the public status file. */
+    public static function deviceId(string $client): string
+    {
+        if (preg_match('/^[A-Za-z0-9_-]{16,64}$/D', $client) !== 1) {
+            throw new Failure('invalid', 'client');
+        }
+        return substr(hash('sha256', "raidboard-device:$client"), 0, 16);
+    }
+
+    public static function register(array $input): string
+    {
+        $text = fn (string $key): string => is_string($input[$key] ?? null) ? $input[$key] : '';
+        $id = self::deviceId($text('client'));
+        $level = $text('level') ?: 'normal';
+        $ref = $text('ref');
+        if (!isset(LEVELS[$level])) {
+            throw new Failure('invalid', 'level');
+        }
+        if (preg_match('/^[A-Za-z0-9_-]{0,64}$/D', $ref) !== 1) {
+            throw new Failure('invalid', 'ref');
+        }
+        WebPush::publicKey(WebPush::decode($text('p256dh')));
+        if (strlen(WebPush::decode($text('auth'))) !== 16) {
+            throw new Failure('invalid', 'auth');
+        }
+        $device = [
+            'name' => plainText($text('name'), 40) ?: 'Android',
+            'level' => $level,
+            'ref' => $ref,
+            'endpoint' => WebPush::checkEndpoint($text('endpoint')),
+            'p256dh' => $text('p256dh'),
+            'auth' => $text('auth'),
+            'added' => time(),
+            'gone' => false,
+        ];
+        self::ensureKey();
+        self::changeDevices(function (array $devices) use ($id, $device): array {
+            if (!isset($devices[$id]) && count($devices) >= self::MAX_DEVICES) {
+                throw new Failure('too_many');
+            }
+            $devices[$id] = $device;
+            return $devices;
+        });
+        self::saveResults([$id => null]);
+        logLine("phone registered ($id)");
+        return $id;
+    }
+
+    public static function remove(string $id): void
+    {
+        if (preg_match('/^[0-9a-f]{16}$/D', $id) !== 1) {
+            throw new Failure('invalid', 'id');
+        }
+        self::changeDevices(function (array $devices) use ($id): array {
+            if (!isset($devices[$id])) {
+                throw new Failure('unknown');
+            }
+            unset($devices[$id]);
+            return $devices;
+        });
+        self::saveResults([$id => null]);
+        logLine("phone removed ($id)");
+    }
+
+    /** Last delivery per phone. Kept in memory only, so the flash drive is not worn out. */
+    public static function results(): array
+    {
+        try {
+            return readJson(self::RESULTS_FILE) ?? [];
+        } catch (Failure) {
+            return [];
+        }
+    }
+
+    /** Only for display. It must never hold up a delivery or a change, so problems are logged and that is all. */
+    private static function saveResults(array $changes): void
+    {
+        try {
+            withLock('results', function () use ($changes): void {
+                $results = array_filter(array_replace(self::results(), $changes), 'is_array');
+                writeJson(self::RESULTS_FILE, $results);
+            });
+        } catch (\Throwable $e) {
+            logLine('result not saved: ' . $e->getMessage());
+        }
+    }
+
+    /**
+     * The push service has signed the phone off. Counts even if the boot drive
+     * could not store it, but only for the address that was signed off, not for a newer one.
+     */
+    public static function isGone(array $device, ?array $result): bool
+    {
+        return !empty($device['gone']) || (($result['outcome'] ?? '') === 'gone'
+            && ($result['address'] ?? '') === hash('sha256', $device['endpoint']));
+    }
+
+    /** Unraid's texts can hold simple HTML. The phone gets plain text. */
+    private static function message(array $fields): array
+    {
+        $clean = function (string $key, int $max) use ($fields): string {
+            $text = preg_replace('#<br\s*/?>|\\\\n#i', ' ', (string)($fields[$key] ?? ''));
+            return plainText(html_entity_decode(strip_tags($text ?? ''), ENT_QUOTES | ENT_HTML5, 'UTF-8'), $max);
+        };
+        $level = (string)($fields['importance'] ?? '');
+        $link = parse_url((string)($fields['link'] ?? ''), PHP_URL_PATH);
+        return [
+            'v' => SCHEMA,
+            'id' => bin2hex(random_bytes(8)),
+            'time' => time(),
+            'server' => serverName(),
+            'level' => isset(LEVELS[$level]) ? $level : 'normal',
+            'event' => $clean('event', 80),
+            'subject' => $clean('subject', 160),
+            'text' => $clean('description', 300),
+            'more' => $clean('content', 300),
+            'link' => is_string($link) && preg_match('#^/[A-Za-z0-9_/.-]{1,80}$#D', $link) === 1 ? $link : '',
+        ];
+    }
+
+    /** Push services take 4096 bytes. Shortens the least important texts until the message fits. */
+    public static function fit(array $message): string
+    {
+        foreach (['more', 'text', 'subject', 'event'] as $key) {
+            while (strlen($json = encodeJson($message)) > WebPush::MAX_PLAINTEXT && $message[$key] !== '') {
+                $length = mb_strlen($message[$key]);
+                $message[$key] = $length > 20 ? plainText($message[$key], intdiv($length, 2)) : '';
+            }
+        }
+        return $json;
+    }
+
+    /** Stores the message and starts the delivery. Returns the number of phones it is meant for. */
+    public static function enqueue(array $fields): int
+    {
+        if (!settings()['push']) {
+            return 0;
+        }
+        $message = self::message($fields);
+        $results = self::results();
+        $targets = [];
+        foreach (self::devices(true) as $id => $device) {
+            if (!self::isGone($device, $results[$id] ?? null) && LEVELS[$message['level']] >= LEVELS[$device['level']]) {
+                $targets[] = (string)$id;
+            }
+        }
+        if (!$targets) {
+            return 0;
+        }
+        ensureDir(RUN_DIR);
+        ensureDir(self::QUEUE_DIR);
+        $files = self::queueFiles();
+        // Too many messages at once: drop the oldest instead of filling the memory.
+        foreach (array_slice($files, 0, max(0, count($files) - self::MAX_QUEUE + 1)) as $file) {
+            @unlink($file);
+        }
+        writeJson(sprintf('%s/%d-%s.json', self::QUEUE_DIR, (int)(microtime(true) * 1000), $message['id']), [
+            'message' => $message, 'targets' => $targets, 'attempts' => 0, 'next' => 0,
+        ], 0600, RUN_DIR);
+        startScript('deliver');
+        return count($targets);
+    }
+
+    private static function queueFiles(): array
+    {
+        $files = glob(self::QUEUE_DIR . '/*.json', GLOB_NOSORT) ?: [];
+        sort($files, SORT_STRING);
+        return $files;
+    }
+
+    /** Works through the queue. Only one process at a time does this. */
+    public static function deliver(): void
+    {
+        $deadline = time() + self::RUN_SECONDS;
+        do {
+            $ran = withLock('deliver', function () use ($deadline): bool {
+                foreach (self::queueFiles() as $file) {
+                    if (time() >= $deadline) {
+                        break;
+                    }
+                    try {
+                        self::deliverFile($file, $deadline);
+                    } catch (\Throwable $e) {
+                        // One bad message must not block the ones behind it.
+                        @unlink($file);
+                        logLine('message dropped: ' . $e->getMessage());
+                    }
+                }
+                return true;
+            }, false);
+            // A message that arrived just before the lock was released is due now, so look again.
+        } while ($ran === true && time() < $deadline && self::hasDue());
+    }
+
+    private static function hasDue(): bool
+    {
+        foreach (self::queueFiles() as $file) {
+            try {
+                if ((int)(readJson($file)['next'] ?? PHP_INT_MAX) <= time()) {
+                    return true;
+                }
+            } catch (Failure) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static function deliverFile(string $file, int $deadline): void
+    {
+        try {
+            $item = readJson($file);
+        } catch (Failure) {
+            $item = [];
+        }
+        if ($item === null) {
+            return;
+        }
+        $message = $item['message'] ?? null;
+        $targets = $item['targets'] ?? null;
+        if (!is_array($message) || !is_array($targets) || time() - (int)($message['time'] ?? 0) > self::MAX_AGE) {
+            @unlink($file);
+            return;
+        }
+        if (!settings()['push']) {
+            @unlink($file);
+            return;
+        }
+        if ((int)($item['next'] ?? 0) > time()) {
+            return;
+        }
+        $vapid = self::vapid(true) ?? throw new Failure('damaged', 'no key');
+        $devices = self::devices(true);
+        $results = self::results();
+        $again = [];
+        foreach ($targets as $id) {
+            $id = (string)$id;
+            $device = $devices[$id] ?? null;
+            if ($device === null || self::isGone($device, $results[$id] ?? null)) {
+                continue;
+            }
+            if (time() >= $deadline) {
+                $again[] = $id;
+                continue;
+            }
+            if (self::deliverTo($id, $device, $message, $vapid) === 'retry') {
+                $again[] = $id;
+            }
+        }
+        if (!$again) {
+            @unlink($file);
+            return;
+        }
+        $item['targets'] = $again;
+        $item['attempts'] = (int)($item['attempts'] ?? 0) + 1;
+        $item['next'] = time() + min(3600, 60 * 2 ** min(6, $item['attempts'] - 1));
+        try {
+            writeJson($file, $item, 0600, RUN_DIR);
+        } catch (Failure $e) {
+            // Without the new state the same message would go out again and again.
+            @unlink($file);
+            throw $e;
+        }
+    }
+
+    /** @return string sent, gone, retry or failed */
+    private static function deliverTo(string $id, array $device, array $message, array $vapid): string
+    {
+        $status = 0;
+        try {
+            $message['ref'] = (string)($device['ref'] ?? '');
+            $status = WebPush::send($device, self::fit($message), $vapid, $message['level'] !== 'normal');
+            $outcome = match (true) {
+                $status >= 200 && $status < 300 => 'sent',
+                $status === 404 || $status === 410 => 'gone',
+                // 401 is mostly a wrong clock right after the start
+                $status === 0 || $status === 401 || $status === 429 || $status >= 500 => 'retry',
+                default => 'failed',
+            };
+        } catch (\Throwable $e) {
+            $outcome = 'failed';
+            logLine("message to $id failed: " . $e->getMessage());
+        }
+        self::saveResults([$id => [
+            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => hash('sha256', $device['endpoint']),
+        ]]);
+        if ($outcome === 'gone') {
+            logLine("phone $id no longer accepts messages");
+            try {
+                self::changeDevices(function (array $devices) use ($id, $device): array {
+                    // Leave it alone if the phone registered again in the meantime.
+                    if (($devices[$id]['endpoint'] ?? null) === $device['endpoint']) {
+                        $devices[$id]['gone'] = true;
+                    }
+                    return $devices;
+                });
+            } catch (\Throwable $e) {
+                logLine('that could not be stored: ' . $e->getMessage());
+            }
+        } elseif ($outcome === 'failed') {
+            logLine("push service refused message to $id with status $status");
+        }
+        return $outcome;
+    }
+
+    /** Sends a test to one phone at once and reports what the push service answered. */
+    public static function test(string $id): string
+    {
+        $device = self::devices()[$id] ?? throw new Failure('unknown');
+        $message = self::message([
+            'event' => 'Raidboard', 'subject' => 'Raidboard', 'description' => 'Test', 'importance' => 'normal',
+        ]);
+        $message['test'] = true;
+        return self::deliverTo($id, $device, $message, self::ensureKey());
+    }
+}
+]]></INLINE>
+<SHA256>d3858b16d0aa3b2a85ce6c85117969619c6511f2b2911fdd2d868b9cd60583cb</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Schedule.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Common.php';
+require_once __DIR__ . '/Texts.php';
+
+/**
+ * Planned actions. There is a fixed list of them and no way to run a command of one's own.
+ *
+ * An action runs at most once for each planned time. That is written to the boot drive before
+ * it starts, so a restart can never lead to the next one. What was missed is not made up for.
+ */
+final class Schedule
+{
+    public const ACTIONS = ['container_start', 'container_stop', 'container_restart', 'shutdown', 'reboot'];
+    private const FILE = 'schedule.json';
+    private const STATE = RUN_DIR . '/schedule.json';
+    private const MAX_JOBS = 20;
+    private const ANNOUNCE = 600;   // seconds before a restart or shutdown
+    private const GRACE = 600;      // how late an action may still start
+    private const MIN_UPTIME = 600; // the clock can be wrong right after the start
+    private const LEAD = 240;       // the earliest time a new plan can mean
+    private const NOTICE = 120;     // the least time between the announcement and a restart or shutdown
+    private const KEY = 'Y-m-d H:i';
+    private static bool $hasFinished = false;
+
+    /** @return array<array> plans by id */
+    public static function jobs(): array
+    {
+        $jobs = [];
+        foreach (stored(self::FILE) ?? [] as $id => $job) {
+            if (!is_array($job) || !self::valid($job)) {
+                throw new Failure('damaged', self::FILE);
+            }
+            $jobs[(string)$id] = $job;
+        }
+        return $jobs;
+    }
+
+    private static function valid(array $job): bool
+    {
+        $hasDays = is_array($job['days'] ?? null) && $job['days'] && !array_diff($job['days'], range(1, 7));
+        $hasDate = is_string($job['date'] ?? null) && preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D', $job['date'], $m) === 1
+            && checkdate((int)$m[2], (int)$m[3], (int)$m[1]);
+        $target = $job['target'] ?? null;
+        return in_array($job['action'] ?? null, self::ACTIONS, true)
+            && (self::isPower($job) ? $target === '' : is_string($target) && self::isContainerName($target))
+            && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', (string)($job['time'] ?? '')) === 1
+            && $hasDays !== $hasDate && is_bool($job['enabled'] ?? null) && is_int($job['created'] ?? null)
+            && is_string($job['done'] ?? null) && is_string($job['skip'] ?? null);
+    }
+
+    private static function isPower(array $job): bool
+    {
+        return in_array($job['action'], ['shutdown', 'reboot'], true);
+    }
+
+    private static function isContainerName(string $name): bool
+    {
+        return preg_match('/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/D', $name) === 1;
+    }
+
+    private static function checkId(string $id): string
+    {
+        if (preg_match('/^[0-9a-f]{16}$/D', $id) !== 1) {
+            throw new Failure('invalid', 'id');
+        }
+        return $id;
+    }
+
+    /** Adds a plan or replaces the one with the same id, so a repeated request does no harm. */
+    public static function save(array $input): void
+    {
+        $text = fn (string $key): string => is_string($input[$key] ?? null) ? $input[$key] : '';
+        $id = self::checkId($text('id'));
+        $job = [
+            'action' => $text('job'), 'target' => $text('target'), 'time' => $text('time'),
+            'days' => null, 'date' => null, 'enabled' => true, 'created' => time(), 'done' => '', 'skip' => '',
+        ];
+        if ($text('days') !== '') {
+            if (preg_match('/^[1-7](,[1-7]){0,6}$/D', $text('days')) !== 1) {
+                throw new Failure('invalid', 'days');
+            }
+            $job['days'] = array_values(array_unique(array_map('intval', explode(',', $text('days')))));
+            sort($job['days']);
+        }
+        if ($text('date') !== '') {
+            $job['date'] = $text('date');
+        }
+        if (!self::valid($job)) {
+            throw new Failure('invalid', 'plan');
+        }
+        $next = self::next($job, new \DateTimeImmutable('now', localZone()));
+        if ($next === null || $next->getTimestamp() > time() + 366 * 86400) {
+            throw new Failure('past');
+        }
+        if (!self::isPower($job) && self::containerState($job['target']) === null) {
+            throw new Failure('no_container');
+        }
+        $old = date('Y-m-d', time() - 7 * 86400);
+        self::change(function (array $jobs) use ($id, $job, $old): array {
+            // Single plans stay visible for a week after their day.
+            $jobs = array_filter($jobs, fn (array $job): bool => $job['date'] === null || $job['date'] >= $old);
+            if (!isset($jobs[$id]) && count($jobs) >= self::MAX_JOBS) {
+                throw new Failure('too_many_plans');
+            }
+            $job['done'] = self::settled($jobs[$id]['done'] ?? '');
+            $jobs[$id] = $job;
+            return $jobs;
+        });
+        self::forget($id);
+        logLine("plan $id saved: {$job['action']} {$job['target']} {$job['time']} " . ($job['date'] ?? 'on days ' . implode(',', $job['days'])));
+    }
+
+    public static function remove(string $id): void
+    {
+        self::checkId($id);
+        self::change(function (array $jobs) use ($id): array {
+            self::known($jobs, $id);
+            unset($jobs[$id]);
+            return $jobs;
+        });
+        self::forget($id);
+        logLine("plan $id removed");
+    }
+
+    public static function enable(string $id, bool $enabled): void
+    {
+        self::checkId($id);
+        self::change(function (array $jobs) use ($id, $enabled): array {
+            self::known($jobs, $id);
+            if ($jobs[$id]['enabled'] !== $enabled) {
+                $jobs[$id] = ['enabled' => $enabled, 'created' => time(), 'skip' => '', 'done' => self::settled($jobs[$id]['done'])] + $jobs[$id];
+                if ($enabled && self::next($jobs[$id], new \DateTimeImmutable('now', localZone())) === null) {
+                    throw new Failure('past');
+                }
+            }
+            return $jobs;
+        });
+        self::forget($id);
+        logLine("plan $id switched " . ($enabled ? 'on' : 'off'));
+    }
+
+    /** Leaves out the next time only, or takes that back. */
+    public static function skip(string $id, bool $skip): void
+    {
+        self::checkId($id);
+        $now = new \DateTimeImmutable('now', localZone());
+        self::change(function (array $jobs) use ($id, $skip, $now): array {
+            self::known($jobs, $id);
+            $next = $jobs[$id]['enabled'] ? self::next($jobs[$id], $now->modify('-' . self::GRACE . ' seconds')) : null;
+            $jobs[$id]['skip'] = $skip && $next !== null ? $next->format(self::KEY) : '';
+            return $jobs;
+        });
+        logLine("plan $id: " . ($skip ? 'next time is left out' : 'next time is not left out'));
+    }
+
+    /** If the clock was once ahead, a time in the future counts as done. Saving a plan anew frees it from that. */
+    private static function settled(string $done): string
+    {
+        return min($done, (new \DateTimeImmutable('now', localZone()))->format(self::KEY));
+    }
+
+    private static function known(array $jobs, string $id): void
+    {
+        if (!isset($jobs[$id])) {
+            throw new Failure('unknown_plan');
+        }
+    }
+
+    private static function change(callable $change): void
+    {
+        withLock('config', function () use ($change): void {
+            $before = self::jobs();
+            $after = $change($before);
+            if ($after !== $before) {
+                store(self::FILE, $after);
+            }
+        });
+    }
+
+    /** The first planned time from $from on that comes after everything already dealt with. A time that the clock change leaves out does not count. */
+    public static function next(array $job, \DateTimeImmutable $from): ?\DateTimeImmutable
+    {
+        $zone = $from->getTimezone();
+        $dates = $job['date'] !== null ? [$job['date']]
+            : array_map(fn (int $i): string => $from->setTime(12, 0)->modify("+$i days")->format('Y-m-d'), range(0, 14));
+        foreach ($dates as $date) {
+            $at = new \DateTimeImmutable("$date {$job['time']}:00", $zone);
+            $key = "$date {$job['time']}";
+            if ($at->format(self::KEY) === $key && $at >= $from && $key > $job['done']
+                && $at->getTimestamp() >= $job['created'] + self::LEAD
+                && ($job['days'] === null || in_array((int)$at->format('N'), $job['days'], true))) {
+                return $at;
+            }
+        }
+        return null;
+    }
+
+    /** What the app shows. */
+    public static function overview(): array
+    {
+        $zone = localZone();
+        $now = new \DateTimeImmutable('now', $zone);
+        $state = self::state();
+        $list = [];
+        foreach (self::jobs() as $id => $job) {
+            $next = $job['enabled'] ? self::next($job, $now) : null;
+            $list[] = [
+                'id' => (string)$id, 'action' => $job['action'], 'target' => $job['target'], 'time' => $job['time'],
+                'days' => $job['days'], 'date' => $job['date'], 'enabled' => $job['enabled'],
+                'next' => $next?->getTimestamp(), 'skipped' => $next !== null && $job['skip'] === $next->format(self::KEY),
+                'last' => $state['last'][$id] ?? null,
+            ];
+        }
+        return ['zone' => $zone->getName(), 'plans' => $list];
+    }
+
+    private static function state(): array
+    {
+        try {
+            $state = readJson(self::STATE) ?? [];
+        } catch (Failure) {
+            $state = [];
+        }
+        return array_map(fn (mixed $part): array => (array)$part, array_replace(['announced' => [], 'failed' => [], 'last' => []], $state));
+    }
+
+    private static function changeState(callable $change): void
+    {
+        withLock('plans', function () use ($change): void {
+            $before = self::state();
+            $after = $change($before);
+            if ($after !== $before) {
+                writeJson(self::STATE, $after);
+            }
+        });
+    }
+
+    private static function forget(string $id): void
+    {
+        self::changeState(function (array $state) use ($id): array {
+            unset($state['announced'][$id], $state['failed'][$id], $state['last'][$id]);
+            return $state;
+        });
+    }
+
+    private static function uptime(): int
+    {
+        return (int)(float)@file_get_contents('/proc/uptime', false, null, 0, 32);
+    }
+
+    /** Runs every minute while there is a plan. Returns whether there is something new to show. */
+    public static function tick(?int $time = null, ?int $uptime = null): bool
+    {
+        self::$hasFinished = false;
+        $time ??= time();
+        if (!settings()['schedule'] || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
+            return false;
+        }
+        $began = hrtime(true);
+        withLock('tick', function () use ($time, $began): bool {
+            $zone = localZone();
+            // A container can take minutes, so the time moves on in between.
+            $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
+            $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
+            $power = array_filter($jobs, self::isPower(...));
+            // Announcements first, so that nothing can hold them up. Then the containers: after a shutdown nothing else would run.
+            foreach ($power as $id => $job) {
+                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now) use ($job): void {
+                    if ($at > $now && $at->getTimestamp() - $now->getTimestamp() <= self::ANNOUNCE) {
+                        self::announce($id, $job, $at, $now->getTimestamp());
+                    }
+                });
+            }
+            foreach (array_diff_key($jobs, $power) + $power as $id => $job) {
+                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
+                    if ($at <= $now) {
+                        self::due($id, $at->format(self::KEY), $now->getTimestamp());
+                    }
+                });
+            }
+            return true;
+        }, false);
+        return self::$hasFinished;
+    }
+
+    /** Passes the next time of a plan on to $step. After a failure this time is over, so there is one message and no late surprise. */
+    private static function attempt(string $id, array $job, \DateTimeImmutable $now, callable $step): void
+    {
+        $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
+        if ($at === null || (self::state()['failed'][$id] ?? '') === $at->format(self::KEY)) {
+            return;
+        }
+        try {
+            $step($id, $at, $now);
+        } catch (\Throwable $e) {
+            logLine("plan $id: " . $e->getMessage());
+            self::changeState(function (array $state) use ($id, $at): array {
+                $state['failed'][$id] = $at->format(self::KEY);
+                return $state;
+            });
+            self::finish($id, $job, 'failed', $e instanceof Failure ? $e->reason : 'internal');
+        }
+    }
+
+    private static function announce(string $id, array $job, \DateTimeImmutable $at, int $time): void
+    {
+        $key = $at->format(self::KEY);
+        if ($job['skip'] === $key || (self::state()['announced'][$id]['key'] ?? '') === $key) {
+            return;
+        }
+        self::notify(plainT("announce_{$job['action']}", $at->format('H:i')), plainT('announce_note'));
+        self::changeState(function (array $state) use ($id, $key, $time): array {
+            $state['announced'][$id] = ['key' => $key, 'time' => $time];
+            return $state;
+        });
+    }
+
+    private static function due(string $id, string $key, int $time): void
+    {
+        // Look again with the lock held: it may have been changed or cancelled this very second.
+        $job = null;
+        $isSkipped = false;
+        self::change(function (array $jobs) use ($id, $key, &$job, &$isSkipped): array {
+            $found = $jobs[$id] ?? null;
+            if ($found === null || !$found['enabled'] || $found['done'] >= $key || !str_ends_with($key, " {$found['time']}")
+                || ($found['date'] !== null && !str_starts_with($key, $found['date']))
+                || ($found['days'] !== null && !in_array((int)date_create($key)->format('N'), $found['days'], true))) {
+                return $jobs;
+            }
+            $job = $found;
+            $isSkipped = $found['skip'] === $key;
+            $jobs[$id] = ['done' => $key, 'skip' => '', 'enabled' => $found['date'] === null] + $found;
+            return $jobs;
+        });
+        if ($job === null) {
+            return;
+        }
+        if ($isSkipped) {
+            self::finish($id, $job, 'skipped', 'cancelled');
+        } elseif (self::isPower($job)) {
+            self::power($id, $job, $key, $time);
+        } else {
+            self::container($id, $job);
+        }
+    }
+
+    private static function power(string $id, array $job, string $key, int $time): void
+    {
+        $announced = self::state()['announced'][$id] ?? null;
+        $reason = match (true) {
+            ($announced['key'] ?? '') !== $key, $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
+            self::arrayIsBusy() => 'array_busy',
+            self::moverRuns() => 'mover',
+            default => null,
+        };
+        if ($reason !== null) {
+            self::finish($id, $job, 'skipped', $reason);
+            return;
+        }
+        self::finish($id, $job, 'done');
+        // The same commands as Unraid's own buttons. They stop the array first.
+        run([$job['action'] === 'reboot' ? '/sbin/reboot' : '/sbin/poweroff', '-n'], 60) ?? throw new Failure('refused');
+    }
+
+    /** A parity check, a rebuild or a disk being cleared must not be cut off. */
+    private static function arrayIsBusy(): bool
+    {
+        $var = readIni(EMHTTP_STATE . '/var.ini');
+        // If Unraid's own values are missing, better do nothing.
+        return !isset($var['fsState']) || (float)($var['mdResyncPos'] ?? 0) > 0
+            || !in_array($var['fsState'], ['Started', 'Stopped'], true);
+    }
+
+    private static function moverRuns(): bool
+    {
+        $pid = trim((string)@file_get_contents('/var/run/mover.pid', false, null, 0, 16));
+        return ctype_digit($pid) && is_dir("/proc/$pid");
+    }
+
+    private static function container(string $id, array $job): void
+    {
+        [$container, $state] = self::containerState($job['target']) ?? ['', ''];
+        $verb = substr($job['action'], strlen('container_'));
+        $isStopped = in_array($state, ['exited', 'created', 'dead'], true);
+        if ($container === '') {
+            self::finish($id, $job, 'failed', 'no_container');
+        } elseif ($verb === 'restart' && ($isStopped || $state === 'paused')) {
+            // Someone has stopped it on purpose, so it stays that way.
+            self::finish($id, $job, 'skipped', 'not_running');
+        } elseif ($verb === 'stop' && $isStopped || $verb === 'start' && $state === 'running') {
+            self::finish($id, $job, 'done');
+        } else {
+            $ok = run(['docker', $verb, '--', $container], 150) !== null;
+            self::finish($id, $job, $ok ? 'done' : 'failed', $ok ? '' : 'docker');
+        }
+    }
+
+    /**
+     * The full id and the state. Null if there is no such container or Docker does not run.
+     *
+     * @return array{string, string}|null
+     */
+    private static function containerState(string $name): ?array
+    {
+        $answer = trim(run(['docker', 'container', 'inspect', '--format', '{{.Id}} {{.State.Status}} {{.Name}}', '--', $name], 15) ?? '');
+        // Docker also takes the beginning of an id for a name, which would be another container.
+        return preg_match('~^([0-9a-f]{64}) ([a-z]+) /(.+)$~D', $answer, $m) === 1 && $m[3] === $name ? [$m[1], $m[2]] : null;
+    }
+
+    private static function finish(string $id, array $job, string $outcome, string $reason = ''): void
+    {
+        logLine("plan $id: {$job['action']} {$job['target']} $outcome $reason");
+        self::$hasFinished = true;
+        try {
+            self::changeState(function (array $state) use ($id, $outcome, $reason): array {
+                $state['last'][$id] = ['time' => time(), 'outcome' => $outcome, 'reason' => $reason ?: null];
+                return $state;
+            });
+        } catch (Failure $e) {
+            logLine('result not saved: ' . $e->getMessage());
+        }
+        if ($outcome !== 'done' && $reason !== 'cancelled') {
+            self::notify(plainT('plan_not_done', trim(plainT($job['action']) . " {$job['target']}")), plainT($reason));
+        }
+    }
+
+    /** Through Unraid itself, so that the message also shows up there and in every other agent. */
+    private static function notify(string $subject, string $text): void
+    {
+        run(['/usr/local/emhttp/webGui/scripts/notify', '-e', 'Raidboard', '-s', $subject, '-d', $text,
+            '-i', 'warning', '-l', '/Settings/Raidboard'], 30);
+    }
+}
+]]></INLINE>
+<SHA256>03b7e45e7742735d9eb68fa06bd8fd55d926a2934769816d57e84dd62f22bcc8</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Sensors.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Common.php';
+
+/**
+ * Fans, graphics cards and ZFS. Reads what the kernel offers and never wakes a disk
+ * or a sleeping graphics card. $sys and $proc are other folders only in the tests.
+ */
+final class Sensors
+{
+    private const CACHE = RUN_DIR . '/sensors.json';
+    private const CPU_CHIPS = ['coretemp', 'k10temp', 'zenpower', 'cpu_thermal'];
+    private const GPU_CHIPS = ['amdgpu', 'radeon', 'nouveau', 'i915', 'xe'];
+
+    private static function line(string $path): ?string
+    {
+        $text = is_file($path) ? @file_get_contents($path, false, null, 0, 256) : false;
+        return is_string($text) && trim($text) !== '' ? trim($text) : null;
+    }
+
+    private static function number(string $path): ?int
+    {
+        $text = self::line($path);
+        return $text !== null && preg_match('/^-?\d{1,18}$/D', $text) === 1 ? (int)$text : null;
+    }
+
+    /** Values that have to be compared with the last run. Losing them does no harm. */
+    private static function cache(?array $change = null): array
+    {
+        try {
+            $cache = readJson(self::CACHE) ?? [];
+        } catch (Failure) {
+            $cache = [];
+        }
+        if ($change !== null) {
+            $next = array_replace($cache, $change);
+            if ($next !== $cache) {
+                ensureDir(RUN_DIR);
+                writeJson(self::CACHE, $next);
+            }
+        }
+        return $cache;
+    }
+
+    /** Hottest value of the processor in degrees. */
+    public static function cpuTemperature(string $sys = '/sys'): ?float
+    {
+        $best = null;
+        foreach (glob("$sys/class/hwmon/hwmon*") ?: [] as $dir) {
+            if (!in_array(self::line("$dir/name"), self::CPU_CHIPS, true)) {
+                continue;
+            }
+            foreach (glob("$dir/temp*_input") ?: [] as $file) {
+                $value = self::number($file);
+                if ($value !== null && $value > 0 && $value < 150000) {
+                    $best = max($best ?? 0, $value);
+                }
+            }
+        }
+        return $best === null ? null : round($best / 1000, 1);
+    }
+
+    /** @return array<array{name: string, rpm: int}> Empty connectors always report 0, so a fan counts once it has turned. */
+    public static function fans(string $sys = '/sys', ?array &$seen = null): array
+    {
+        $own = $seen === null;
+        $known = $own ? (self::cache()['fans'] ?? []) : $seen;
+        $before = $known;
+        $list = [];
+        foreach (glob("$sys/class/hwmon/hwmon*") ?: [] as $dir) {
+            $chip = plainText(self::line("$dir/name") ?? '', 30);
+            if ($chip === '' || in_array($chip, self::GPU_CHIPS, true)) {
+                continue;
+            }
+            foreach (glob("$dir/fan*_input") ?: [] as $file) {
+                $rpm = self::number($file);
+                if ($rpm === null || $rpm < 0 || $rpm > 100000 || count($list) >= 40
+                    || preg_match('/fan(\d{1,2})_input$/D', $file, $m) !== 1) {
+                    continue;
+                }
+                $key = "$chip/$m[1]";
+                if ($rpm > 0) {
+                    $known[$key] = true;
+                } elseif (!isset($known[$key])) {
+                    continue;
+                }
+                $list[] = ['name' => plainText(self::line("$dir/fan$m[1]_label") ?? "$chip " . $m[1], 40), 'rpm' => $rpm];
+            }
+        }
+        if (!$own) {
+            $seen = $known;
+        } elseif ($known !== $before) {
+            self::cache(['fans' => $known]);
+        }
+        return $list;
+    }
+
+    /** Graphics cards that Unraid itself uses. One that is passed on to a virtual machine is not visible here. */
+    public static function gpus(string $sys = '/sys', string $proc = '/proc'): array
+    {
+        static $once = [];
+        return $once["$sys $proc"] ??= self::readGpus($sys, $proc);
+    }
+
+    private static function readGpus(string $sys, string $proc): array
+    {
+        $list = [];
+        $nvidia = array_map('basename', glob("$proc/driver/nvidia/gpus/*") ?: []);
+        if ($nvidia) {
+            $asleep = array_filter($nvidia, fn (string $slot): bool => self::suspended("$sys/bus/pci/devices/$slot"));
+            // The program would wake every card, so it is left out while one of them sleeps.
+            $list = $asleep ? array_map(fn (string $slot): array => self::gpu("NVIDIA $slot", ['asleep' => in_array($slot, $asleep, true)]), $nvidia)
+                : self::parseNvidia(run(['nvidia-smi', '--query-gpu=name,utilization.gpu,memory.used,memory.total,'
+                    . 'temperature.gpu,fan.speed,power.draw', '--format=csv,noheader,nounits'], 10) ?? '');
+        }
+        $names = $counters = [];
+        $cache = self::cache();
+        foreach (glob("$sys/class/drm/card*") ?: [] as $card) {
+            $device = "$card/device";
+            $driver = basename((string)@readlink("$device/driver"));
+            if (preg_match('/^card\d+$/D', basename($card)) !== 1 || !in_array($driver, self::GPU_CHIPS, true) || count($list) >= 8) {
+                continue;
+            }
+            $slot = basename((string)realpath($device));
+            $asleep = self::suspended($device);
+            $name = $cache['gpuNames'][$slot] ?? null;
+            if ($name === null && !$asleep) {
+                $name = self::pciName($slot);
+            }
+            if ($name !== null) {
+                $names[$slot] = $name;
+            }
+            $name ??= $driver;
+            if ($asleep) {
+                $list[] = self::gpu($name, ['asleep' => true]);
+                continue;
+            }
+            $hwmon = (glob("$device/hwmon/hwmon*") ?: [''])[0];
+            $temperature = self::number("$hwmon/temp1_input");
+            $power = self::number("$hwmon/power1_average") ?? self::number("$hwmon/power1_input");
+            $load = self::number("$device/gpu_busy_percent");
+            if ($load === null) {
+                // Intel counts the time that the graphics unit is switched off. The rest of the time it works.
+                $idle = self::number("$card/gt/gt0/rc6_residency_ms") ?? self::number("$card/power/rc6_residency_ms")
+                    ?? self::number("$device/tile0/gt0/gtidle/idle_residency_ms");
+                $now = (int)(hrtime(true) / 1000000);
+                if ($idle !== null) {
+                    $before = $cache['gpuIdle'][$slot] ?? null;
+                    if (is_array($before) && $now >= $before[1] && $now - $before[1] < 60000) {
+                        $counters[$slot] = $before; // too short to say anything new
+                    } else {
+                        $counters[$slot] = [$idle, $now, self::share($before, $idle, $now)];
+                    }
+                    $load = $counters[$slot][2];
+                }
+            }
+            $list[] = self::gpu($name, [
+                'load' => $load,
+                'memoryUsed' => self::number("$device/mem_info_vram_used"),
+                'memoryTotal' => self::number("$device/mem_info_vram_total"),
+                'temperature' => $temperature === null ? null : intdiv($temperature, 1000),
+                'fanRpm' => self::number("$hwmon/fan1_input"),
+                'power' => $power === null ? null : round($power / 1000000, 1),
+            ]);
+        }
+        if ($names || $counters) {
+            self::cache(['gpuNames' => $names, 'gpuIdle' => $counters]);
+        }
+        return $list;
+    }
+
+    private static function suspended(string $device): bool
+    {
+        return in_array(self::line("$device/power/runtime_status"), ['suspended', 'suspending'], true);
+    }
+
+    /** Busy share in percent since the last run. */
+    public static function share(mixed $before, int $idle, int $now): ?int
+    {
+        if (!is_array($before) || $now <= $before[1] || $idle < $before[0]) {
+            return null;
+        }
+        return (int)round(max(0, min(100, 100 - 100 * ($idle - $before[0]) / ($now - $before[1]))));
+    }
+
+    private static function gpu(string $name, array $values): array
+    {
+        return array_replace([
+            'name' => plainText($name, 60), 'asleep' => false, 'load' => null, 'memoryUsed' => null, 'memoryTotal' => null,
+            'temperature' => null, 'fanPercent' => null, 'fanRpm' => null, 'power' => null,
+        ], $values);
+    }
+
+    private static function pciName(string $slot): ?string
+    {
+        if (preg_match('/^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-7]$/D', $slot) !== 1) {
+            return null;
+        }
+        return preg_match('/^\S+ "[^"]*" "([^"]*)" "([^"]*)"/', run(['lspci', '-mm', '-s', $slot], 5) ?? '', $m) === 1
+            ? preg_replace('/ (Corporation|Inc\.|Technologies)/', '', "$m[1] ") . $m[2] : null;
+    }
+
+    public static function parseNvidia(string $csv): array
+    {
+        $list = [];
+        foreach (explode("\n", trim($csv)) as $line) {
+            $fields = array_map('trim', explode(',', $line));
+            if (count($fields) !== 7 || count($list) >= 8) {
+                continue;
+            }
+            $number = fn (int $i, float $max): ?float => is_numeric($fields[$i]) && (float)$fields[$i] >= 0 && (float)$fields[$i] <= $max
+                ? (float)$fields[$i] : null;
+            $whole = fn (int $i, float $max, int $factor = 1): ?int => ($value = $number($i, $max)) === null ? null : (int)$value * $factor;
+            $list[] = self::gpu($fields[0], [
+                'load' => $whole(1, 100),
+                'memoryUsed' => $whole(2, 1e7, 1048576),
+                'memoryTotal' => $whole(3, 1e7, 1048576),
+                'temperature' => $whole(4, 200),
+                'fanPercent' => $whole(5, 200),
+                'power' => $number(6, 5000),
+            ]);
+        }
+        return $list;
+    }
+
+    /** @return array{pools: array, cache: ?array}|null null without ZFS */
+    public static function zfs(string $proc = '/proc'): ?array
+    {
+        $dir = "$proc/spl/kstat/zfs";
+        $states = [];
+        foreach (glob("$dir/*/state") ?: [] as $file) {
+            $name = basename(dirname($file));
+            if (preg_match('/^[A-Za-z][A-Za-z0-9_.: -]{0,60}$/D', $name) === 1 && count($states) < 40) {
+                $states[$name] = plainText(self::line($file) ?? 'UNKNOWN', 20);
+            }
+        }
+        if (!$states) {
+            return null;
+        }
+        // The programs would hang on a pool that has lost its disks. Its state is known without them.
+        $ask = !in_array('SUSPENDED', $states, true);
+        $sizes = $ask ? self::parsePoolList(run(['zpool', 'list', '-Hp', '-o', 'name,size,allocated,free,fragmentation'], 10) ?? '') : [];
+        $details = $ask ? self::parsePoolStatus(run(['zpool', 'status'], 10) ?? '') : [];
+        $none = ['size' => null, 'used' => null, 'free' => null, 'fragmentation' => null];
+        $pools = [];
+        foreach ($states as $name => $state) {
+            $pools[] = ['name' => (string)$name, 'state' => $state] + ($sizes[$name] ?? $none)
+                + ($details[$name] ?? ['scan' => null, 'faulty' => null, 'errors' => null]);
+        }
+        $arc = [];
+        foreach (@file("$dir/arcstats", FILE_IGNORE_NEW_LINES) ?: [] as $line) {
+            if (preg_match('/^(size|c_max|hits|misses)\s+\d+\s+(\d{1,18})$/D', $line, $m) === 1) {
+                $arc[$m[1]] = (int)$m[2];
+            }
+        }
+        $asked = ($arc['hits'] ?? 0) + ($arc['misses'] ?? 0);
+        return ['pools' => $pools, 'cache' => isset($arc['size']) ? [
+            'size' => $arc['size'],
+            'max' => $arc['c_max'] ?? null,
+            'hitPercent' => $asked > 0 ? round(100 * $arc['hits'] / $asked, 1) : null,
+        ] : null];
+    }
+
+    public static function parsePoolList(string $text): array
+    {
+        $pools = [];
+        foreach (explode("\n", $text) as $line) {
+            $fields = explode("\t", $line);
+            if (count($fields) === 5) {
+                $number = fn (string $text): ?int => preg_match('/^(\d{1,18})%?$/D', $text, $m) === 1 ? (int)$m[1] : null;
+                $pools[$fields[0]] = [
+                    'size' => $number($fields[1]), 'used' => $number($fields[2]),
+                    'free' => $number($fields[3]), 'fragmentation' => $number($fields[4]),
+                ];
+            }
+        }
+        return $pools;
+    }
+
+    /** Device names hold serial numbers, so only their number and their errors are passed on. */
+    public static function parsePoolStatus(string $text): array
+    {
+        $pools = [];
+        foreach (preg_split('/^\s*pool: /m', $text) ?: [] as $i => $part) {
+            if ($i === 0) {
+                continue;
+            }
+            $name = trim((string)strtok($part, "\n"));
+            $scan = null;
+            if (preg_match('/^\s*scan: (scrub|resilver)(.*?)(?=^\s*(?:config|status|action|see|errors|expand|remove|checkpoint|dedup): ?)/ms', $part, $m) === 1) {
+                $scan = [
+                    'type' => $m[1],
+                    'state' => match (true) {
+                        str_contains($m[2], 'in progress') => 'running',
+                        str_contains($m[2], 'paused') => 'paused',
+                        str_contains($m[2], 'canceled') => 'canceled',
+                        default => 'done',
+                    },
+                    'percent' => preg_match('/([\d.]{1,6})% done/', $m[2], $n) === 1 ? (float)$n[1] : null,
+                    'errors' => preg_match('/with (\d{1,15}) errors/', $m[2], $n) === 1 ? (int)$n[1] : null,
+                    'time' => preg_match('/\b(?:on|since) (\w{3} \w{3}\s+\d{1,2} [\d:]{8} \d{4})/', $m[2], $n) === 1
+                        ? (strtotime($n[1]) ?: null) : null,
+                ];
+            }
+            $faulty = $errors = 0;
+            $config = preg_match('/^\s*NAME\s+STATE\s+READ\s+WRITE\s+CKSUM\s*$(.*?)(?=^errors:|\z)/ms', $part, $m) === 1 ? $m[1] : '';
+            foreach (explode("\n", $config) as $line) {
+                if (preg_match('/^\s+(\S+)\s+(ONLINE|DEGRADED|FAULTED|OFFLINE|UNAVAIL|REMOVED)\s+(\S+)\s+(\S+)\s+(\S+)/', $line, $n) === 1) {
+                    $isGroup = $n[1] === $name || preg_match('/^(mirror|raidz\d?|draid|spare|replacing|logs|cache|special|dedup)(-|\d|$)/', $n[1]) === 1;
+                    if (!$isGroup) {
+                        $faulty += $n[2] === 'ONLINE' ? 0 : 1;
+                        $errors += [$n[3], $n[4], $n[5]] === ['0', '0', '0'] ? 0 : 1;
+                    }
+                }
+            }
+            $lost = preg_match('/^errors: (?!No known data errors)\S/m', $part) === 1;
+            $pools[$name] = ['scan' => $scan, 'faulty' => $faulty, 'errors' => $lost ? 'data' : ($errors > 0 ? 'devices' : 'none')];
+        }
+        return $pools;
+    }
+}
+]]></INLINE>
+<SHA256>3edd976ea0d649c4bc78d2ad6b7be057a69495c234ed0561cb089cf93f810702</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/Texts.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+/** Own small translation table, so the plugin needs no language pack. */
+function t(string $key, string|int ...$values): string
+{
+    return htmlspecialchars(plainT($key, ...$values), ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+/** The same without HTML, for messages and scripts. */
+function plainT(string $key, string|int ...$values): string
+{
+    static $table = null;
+    $table ??= (function (): array {
+        $all = require __DIR__ . '/texts.table.php';
+        $language = substr(dynamixSetting('display', 'locale'), 0, 2);
+        return array_replace($all['en'], $all[$language] ?? []);
+    })();
+    $text = $table[$key] ?? $key;
+    return $values ? vsprintf($text, $values) : $text;
+}
+]]></INLINE>
+<SHA256>4fd29466ad2433c0ba9870bf1f27aa44efb9dc2e181a1bebb17bbbb960bf4943</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/View.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+require_once __DIR__ . '/Push.php';
+require_once __DIR__ . '/Texts.php';
+require_once __DIR__ . '/Schedule.php';
+
+/** HTML for the settings page and the dashboard tile. Shows only, changes nothing. */
+final class View
+{
+    private const COLORS = ['ok' => 'green-text', 'error' => 'red-text', 'blocked' => 'orange-text'];
+
+    private static function status(): ?array
+    {
+        try {
+            return readJson(STATUS_FILE, 1048576);
+        } catch (Failure) {
+            return null;
+        }
+    }
+
+    /** @return array<string, array{0: string, 1: string}> state and note by function */
+    private static function functions(?array $status): array
+    {
+        $rows = [];
+        foreach (FEATURES as $name) {
+            $feature = $status['features'][$name] ?? [];
+            $rows[$name] = [(string)($feature['state'] ?? 'waiting'), (string)($feature['reason'] ?? '')];
+        }
+        return $rows;
+    }
+
+    private static function warning(?array $status): string
+    {
+        if ($status === null) {
+            return t('no_status');
+        }
+        $minutes = intdiv(time() - (int)($status['time'] ?? 0), 60);
+        return $minutes > 15 ? t('stale', $minutes) : '';
+    }
+
+    private static function lastResult(array $device, ?array $result): string
+    {
+        if (Push::isGone($device, $result)) {
+            return t('gone');
+        }
+        if ($result === null) {
+            return t('never');
+        }
+        $outcome = (string)($result['outcome'] ?? 'failed');
+        return htmlspecialchars(date('Y-m-d H:i', (int)$result['time'])) . ', '
+            . ($outcome === 'failed' ? t('failed', (int)$result['status']) : t($outcome));
+    }
+
+    private static function state(string $state): string
+    {
+        return '<span class="' . (self::COLORS[$state] ?? '') . '">' . t($state) . '</span>';
+    }
+
+    public static function tile(): string
+    {
+        $status = self::status();
+        $results = Push::results();
+        $phones = 0;
+        foreach (Push::devices() as $id => $device) {
+            $phones += Push::isGone($device, $results[$id] ?? null) ? 0 : 1;
+        }
+        $rows = '<span class="w36">' . t('phones') . "</span><span>$phones</span><br>";
+        foreach (self::functions($status) as $name => [$state]) {
+            if ($state !== 'off' && $state !== 'unavailable') {
+                $rows .= '<span class="w36">' . t($name) . '</span>' . self::state($state) . '<br>';
+            }
+        }
+        if ($warning = self::warning($status)) {
+            $rows .= "<span class=\"orange-text\">$warning</span>";
+        }
+        return '<tbody title="Raidboard"><tr><td><span class="tile-header"><span class="tile-header-left">'
+            . '<img src="/plugins/raidboard/images/raidboard.png" alt="" style="width:32px;height:32px"><div class="section"><h3 class="tile-header-main">Raidboard</h3></div></span>'
+            . '<span class="tile-header-right"><span class="tile-header-right-controls"><a href="/Settings/Raidboard" title="'
+            . t('settings') . '"><i class="fa fa-fw fa-cog control"></i></a></span></span></span></td></tr>'
+            . "<tr><td>$rows</td></tr></tbody>";
+    }
+
+    /** Plans are made in the app. Here they can be looked at, left out once, switched off and removed. */
+    private static function plans(callable $button): string
+    {
+        $html = '<div class="title"><span class="left"><i class="fa fa-clock-o title"></i>' . t('schedule') . '</span></div>';
+        try {
+            $zone = localZone();
+            $plans = Schedule::overview()['plans'];
+        } catch (Failure $e) {
+            return $html . '<p class="red-text">' . t($e->reason) . '</p>';
+        }
+        if (!$plans) {
+            return $html . '<p>' . t('no_plans') . '</p>';
+        }
+        $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('action') . '</td><td>' . t('when') . '</td><td>' . t('next')
+            . '</td><td>' . t('last_run') . '</td><td></td></tr></thead><tbody>';
+        foreach ($plans as $plan) {
+            $days = array_map(fn (int $day): string => t("day_$day"), $plan['days'] ?? []);
+            $when = ($plan['date'] !== null ? t('once', $plan['date']) : (count($days) === 7 ? t('daily') : implode(', ', $days))) . ', ' . $plan['time'];
+            $next = $plan['next'] === null ? '-' : (new \DateTimeImmutable('@' . $plan['next']))->setTimezone($zone)->format('Y-m-d H:i');
+            $last = $plan['last'] === null ? '-' : (new \DateTimeImmutable('@' . $plan['last']['time']))->setTimezone($zone)->format('Y-m-d H:i')
+                . ', ' . t("plan_{$plan['last']['outcome']}") . ($plan['last']['reason'] !== null ? ' (' . t($plan['last']['reason']) . ')' : '');
+            $html .= '<tr><td>' . t($plan['action']) . ' ' . htmlspecialchars($plan['target'], ENT_QUOTES) . "</td><td>$when</td><td>"
+                . ($plan['enabled'] ? $next . ($plan['skipped'] ? ' <span class="orange-text">' . t('left_out') . '</span>' : '') : t('off'))
+                . "</td><td>$last</td><td>"
+                . ($plan['next'] !== null ? $button($plan['skipped'] ? 'unskip' : 'skip', 'plan_skip', ['id' => $plan['id'], 'value' => $plan['skipped'] ? '0' : '1']) : '')
+                . ($plan['enabled'] || $plan['date'] === null
+                    ? $button($plan['enabled'] ? 'switch_off' : 'switch_on', 'plan_enable', ['id' => $plan['id'], 'value' => $plan['enabled'] ? '0' : '1']) : '')
+                . $button('remove', 'plan_remove', ['id' => $plan['id']]) . '</td></tr>';
+        }
+        return $html . '</tbody></table>';
+    }
+
+    public static function settingsPage(string $csrf): string
+    {
+        $status = self::status();
+        $settings = settings();
+        $results = Push::results();
+        $e = fn (string $text): string => htmlspecialchars($text, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+        $button = fn (string $label, string $action, array $data): string =>
+            '<button type="button" class="raidboard" data-action="' . $e($action) . '" data-fields="'
+            . $e(encodeJson($data)) . '">' . t($label) . '</button>';
+
+        $html = '<style>#raidboard td, #raidboard p { text-align: left; }</style><div id="raidboard">';
+        if ($warning = self::warning($status)) {
+            $html .= "<p class=\"orange-text\">$warning</p>";
+        }
+        $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('phones') . '</span></div>';
+        $devices = Push::devices();
+        if ($devices) {
+            $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('phone') . '</td><td>' . t('from')
+                . '</td><td>' . t('last') . '</td><td></td></tr></thead><tbody>';
+            foreach ($devices as $id => $device) {
+                $html .= '<tr><td>' . $e((string)$device['name']) . '</td><td>' . t($device['level']) . '</td><td>'
+                    . self::lastResult($device, $results[$id] ?? null) . '</td><td>'
+                    . (!Push::isGone($device, $results[$id] ?? null) ? $button('test', 'test', ['id' => (string)$id]) : '')
+                    . $button('remove', 'remove', ['id' => (string)$id]) . '</td></tr>';
+            }
+            $html .= '</tbody></table>';
+        } else {
+            $html .= '<p>' . t('no_phones') . '</p>';
+        }
+        $html .= '<p>' . t('privacy') . '</p>';
+
+        $html .= self::plans($button);
+
+        $html .= '<div class="title"><span class="left"><i class="fa fa-list title"></i>' . t('functions')
+            . '</span></div><table class="unraid tablesorter"><tbody>';
+        foreach (self::functions($status) as $name => [$state, $reason]) {
+            if (isset($settings[$name]) && !$settings[$name]) {
+                [$state, $reason] = ['off', ''];
+            }
+            $note = $reason !== '' ? t($reason) : '';
+            if ($name === 'discovery') {
+                $note = trim("$note " . t('discovery_note'));
+            }
+            if ($name === 'push' && $state !== 'off') {
+                $missing = array_keys(array_filter(agentLevels(), fn (bool $on): bool => !$on));
+                if ($missing && count($missing) < count(LEVELS)) {
+                    $note .= ' ' . t('agents_some', implode(', ', array_map(
+                        fn (string $level): string => plainT($level),
+                        $missing
+                    )));
+                }
+                if ($missing) {
+                    $note .= ' <a href="/Settings/Notifications">' . t('open_notifications') . '</a>';
+                }
+            }
+            $html .= '<tr><td>' . t($name) . '</td><td>' . self::state($state) . "</td><td>$note</td><td>"
+                . (isset($settings[$name]) ? $button(
+                    $settings[$name] ? 'switch_off' : 'switch_on',
+                    'setting',
+                    ['name' => $name, 'value' => $settings[$name] ? '0' : '1']
+                ) : '') . '</td></tr>';
+        }
+        $html .= '</tbody></table><p><a href="https://github.com/phil1998n/Raidboard" target="_blank" rel="noopener noreferrer">' . t('app_link') . '</a></p>';
+        $errors = [];
+        foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'boot_missing', 'crypto', 'internal', 'gone', 'retry',
+            'unknown_plan', 'past', 'no_zone'] as $key) {
+            $errors[$key] = plainT($key);
+        }
+        $config = json_encode([
+            'csrf' => $csrf,
+            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove')],
+            'failed' => plainT('request_failed', '%s'),
+            'sent' => plainT('sent'),
+            'errors' => $errors,
+        ], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
+        return $html . '<p id="raidboard-result" role="status"></p></div><script>' . <<<JS
+        (function () {
+          const config = $config;
+          const result = document.getElementById('raidboard-result');
+          const fail = (reason) => { result.textContent = config.failed.replace('%s', () => config.errors[reason] || reason); };
+          document.querySelectorAll('button.raidboard').forEach((button) => button.addEventListener('click', async () => {
+            const action = button.dataset.action;
+            if (config.confirm[action] && !window.confirm(config.confirm[action])) return;
+            button.disabled = true;
+            const body = new URLSearchParams(JSON.parse(button.dataset.fields));
+            body.set('action', action);
+            body.set('csrf_token', config.csrf);
+            body.set('raidboard_token', config.csrf);
+            try {
+              const answer = await (await fetch('/plugins/raidboard/include/action.php', { method: 'POST', body })).json();
+              if (!answer.ok) fail(answer.error);
+              else if (action !== 'test') window.location.reload();
+              else if (answer.outcome === 'sent') result.textContent = config.sent;
+              else fail(answer.outcome === 'failed' ? 'HTTP ' + answer.status : answer.outcome);
+            } catch (error) {
+              fail('HTTP');
+            }
+            button.disabled = false;
+          }));
+        })();
+        JS . '</script>';
+    }
+}
+]]></INLINE>
+<SHA256>1ef0725e8c3645a4f7ca23071fc25cbf68c52dc8c032a3e45b7fdaf8f3e773f1</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/WebPush.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+namespace Raidboard;
+
+/**
+ * Web Push: RFC 8030 (delivery), RFC 8188 and RFC 8291 (encryption), RFC 8292 (VAPID).
+ * The push service sees when a message is sent and to which phone, never the text.
+ */
+final class WebPush
+{
+    /** Only these services may ever be contacted. No other outgoing connection exists. */
+    public const HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'ntfy.sh'];
+
+    // DER header of an uncompressed P-256 public key (SubjectPublicKeyInfo)
+    private const SPKI = '3059301306072a8648ce3d020106082a8648ce3d030107034200';
+    private const RECORD_SIZE = 4096;
+    private const BLOCK = 256;             // texts are padded so that their length says little
+    public const MAX_PLAINTEXT = 3000;
+    private const CONTACT = 'https://github.com/phil1998n/Raidboard';
+
+    public static function encode(string $bytes): string
+    {
+        return rtrim(strtr(base64_encode($bytes), '+/', '-_'), '=');
+    }
+
+    public static function decode(string $text): string
+    {
+        $bytes = preg_match('/^[A-Za-z0-9_-]+$/D', $text) === 1 ? base64_decode(strtr($text, '-_', '+/'), true) : false;
+        if ($bytes === false) {
+            throw new Failure('invalid', 'base64');
+        }
+        return $bytes;
+    }
+
+    /** @return array{private: string, public: string} */
+    public static function createKey(): array
+    {
+        $key = openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        if ($key === false || !openssl_pkey_export($key, $pem)) {
+            throw new Failure('crypto', 'create key');
+        }
+        return ['private' => $pem, 'public' => self::encode(self::rawPublicKey($key))];
+    }
+
+    private static function rawPublicKey(\OpenSSLAsymmetricKey $key): string
+    {
+        $ec = openssl_pkey_get_details($key)['ec'] ?? null;
+        if (!is_array($ec) || ($ec['curve_name'] ?? '') !== 'prime256v1') {
+            throw new Failure('crypto', 'key type');
+        }
+        return "\x04" . str_pad($ec['x'], 32, "\0", STR_PAD_LEFT) . str_pad($ec['y'], 32, "\0", STR_PAD_LEFT);
+    }
+
+    /** Fails unless the bytes are a valid point on the curve. */
+    public static function publicKey(string $raw): \OpenSSLAsymmetricKey
+    {
+        if (strlen($raw) !== 65 || $raw[0] !== "\x04") {
+            throw new Failure('invalid', 'public key');
+        }
+        $pem = "-----BEGIN PUBLIC KEY-----\n"
+            . chunk_split(base64_encode(hex2bin(self::SPKI) . $raw), 64, "\n") . "-----END PUBLIC KEY-----\n";
+        $key = openssl_pkey_get_public($pem);
+        if ($key === false) {
+            throw new Failure('invalid', 'public key');
+        }
+        return $key;
+    }
+
+    public static function checkEndpoint(string $endpoint): string
+    {
+        $parts = strlen($endpoint) <= 1024 && preg_match('#^https://[a-z0-9.]+/[A-Za-z0-9_\-:/.%=?&~]+$#D', $endpoint) === 1
+            ? parse_url($endpoint) : false;
+        if (!is_array($parts) || !in_array($parts['host'] ?? '', self::HOSTS, true)
+            || isset($parts['port']) || isset($parts['user']) || isset($parts['pass'])) {
+            throw new Failure('invalid', 'endpoint');
+        }
+        return $endpoint;
+    }
+
+    /** $salt and $sender are only given by the test that replays the example of RFC 8291. */
+    public static function encrypt(
+        string $plain,
+        string $receiverRaw,
+        string $auth,
+        ?string $salt = null,
+        ?\OpenSSLAsymmetricKey $sender = null,
+        bool $pad = true
+    ): string {
+        if (strlen($auth) !== 16 || strlen($plain) > self::MAX_PLAINTEXT) {
+            throw new Failure('invalid', 'message');
+        }
+        $receiver = self::publicKey($receiverRaw);
+        $sender ??= openssl_pkey_new(['private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1']);
+        $secret = $sender ? openssl_pkey_derive($receiver, $sender) : false;
+        if ($secret === false || strlen($secret) !== 32) {
+            throw new Failure('crypto', 'key agreement');
+        }
+        $salt ??= random_bytes(16);
+        $senderRaw = self::rawPublicKey($sender);
+        $ikm = hash_hkdf('sha256', $secret, 32, "WebPush: info\0" . $receiverRaw . $senderRaw, $auth);
+        $key = hash_hkdf('sha256', $ikm, 16, "Content-Encoding: aes128gcm\0", $salt);
+        $nonce = hash_hkdf('sha256', $ikm, 12, "Content-Encoding: nonce\0", $salt);
+
+        $record = $plain . "\x02";
+        if ($pad) {
+            $record = str_pad($record, (int)ceil(strlen($record) / self::BLOCK) * self::BLOCK, "\0");
+        }
+        $cipher = openssl_encrypt($record, 'aes-128-gcm', $key, OPENSSL_RAW_DATA, $nonce, $tag);
+        if ($cipher === false) {
+            throw new Failure('crypto', 'encrypt');
+        }
+        return $salt . pack('N', self::RECORD_SIZE) . chr(65) . $senderRaw . $cipher . $tag;
+    }
+
+    public static function authorization(string $endpoint, array $vapid, ?int $now = null): string
+    {
+        $claims = [
+            'aud' => 'https://' . parse_url($endpoint, PHP_URL_HOST),
+            'exp' => ($now ?? time()) + 12 * 3600,
+            'sub' => self::CONTACT,
+        ];
+        $input = self::encode('{"typ":"JWT","alg":"ES256"}') . '.' . self::encode(encodeJson($claims));
+        $key = openssl_pkey_get_private((string)($vapid['private'] ?? ''));
+        if ($key === false || !openssl_sign($input, $der, $key, OPENSSL_ALGO_SHA256)) {
+            throw new Failure('crypto', 'sign');
+        }
+        return 'vapid t=' . $input . '.' . self::encode(self::rawSignature($der)) . ', k=' . $vapid['public'];
+    }
+
+    /** OpenSSL returns SEQUENCE(INTEGER r, INTEGER s), the token needs r and s with 32 bytes each. */
+    private static function rawSignature(string $der): string
+    {
+        $offset = 2;
+        $raw = '';
+        for ($i = 0; $i < 2; $i++) {
+            $length = ord($der[$offset + 1]);
+            $number = ltrim(substr($der, $offset + 2, $length), "\0");
+            $raw .= str_pad($number, 32, "\0", STR_PAD_LEFT);
+            $offset += 2 + $length;
+        }
+        if (strlen($raw) !== 64) {
+            throw new Failure('crypto', 'signature');
+        }
+        return $raw;
+    }
+
+    /** Sends one message and returns the HTTP status, or 0 when no answer came. */
+    public static function send(array $device, string $plain, array $vapid, bool $urgent): int
+    {
+        $endpoint = self::checkEndpoint((string)$device['endpoint']);
+        $body = self::encrypt($plain, self::decode((string)$device['p256dh']), self::decode((string)$device['auth']));
+        $curl = curl_init($endpoint);
+        curl_setopt_array($curl, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => $body,
+            CURLOPT_HTTPHEADER => [
+                'Authorization: ' . self::authorization($endpoint, $vapid),
+                'Content-Encoding: aes128gcm',
+                'Content-Type: application/octet-stream',
+                'TTL: 86400',
+                'Urgency: ' . ($urgent ? 'high' : 'normal'),
+                'Expect:',
+            ],
+            CURLOPT_PROTOCOLS_STR => 'https',
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+            CURLOPT_CONNECTTIMEOUT => 5,
+            CURLOPT_TIMEOUT => 10,
+            CURLOPT_NOSIGNAL => true,
+            CURLOPT_USERAGENT => 'raidboard-plugin',
+            // The answer is not needed. Reading at most 16 KB protects the memory.
+            CURLOPT_WRITEFUNCTION => function ($curl, string $chunk): int {
+                static $seen = 0;
+                $seen += strlen($chunk);
+                return $seen > 16384 ? 0 : strlen($chunk);
+            },
+        ]);
+        curl_exec($curl);
+        return (int)curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
+    }
+}
+]]></INLINE>
+<SHA256>50b69a4c5b2d0384b448fd4ed3335c317f0e89a3a4c32cc0aff81bd1002b62a8</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/action.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+// The only entry point for changes. nginx lets it through only with a signed-in
+// Unraid session, and Unraid checks its CSRF token for every POST before this runs.
+
+namespace Raidboard;
+
+ini_set('display_errors', '0');
+header('Content-Type: application/json');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
+$answer = function (int $code, array $data): never {
+    http_response_code($code);
+    exit(json_encode($data));
+};
+
+try {
+    require_once __DIR__ . '/Collector.php';
+    if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+        header('Allow: POST');
+        $answer(405, ['ok' => false, 'error' => 'method']);
+    }
+    // Second check of the same token, in case a future Unraid moves its own check elsewhere.
+    $expected = (string)(readIni(EMHTTP_STATE . '/var.ini')['csrf_token'] ?? '');
+    $given = $_POST['raidboard_token'] ?? '';
+    if (strlen($expected) < 8 || !is_string($given) || !hash_equals($expected, $given)) {
+        $answer(403, ['ok' => false, 'error' => 'token']);
+    }
+    $field = fn (string $name): string => is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
+    $result = ['ok' => true];
+    switch ($field('action')) {
+        case 'key':
+            $result['key'] = Push::ensureKey()['public'];
+            break;
+        case 'register':
+            $result['id'] = Push::register($_POST);
+            break;
+        case 'remove':
+            $field('client') !== '' ? Push::remove(Push::deviceId($field('client'))) : Push::remove($field('id'));
+            break;
+        case 'test':
+            $id = $field('client') !== '' ? Push::deviceId($field('client')) : $field('id');
+            $result['outcome'] = Push::test($id);
+            $result['status'] = (int)(Push::results()[$id]['status'] ?? 0);
+            break;
+        case 'plan_save':
+            Schedule::save($_POST);
+            break;
+        case 'plan_remove':
+            Schedule::remove($field('id'));
+            break;
+        case 'plan_enable':
+        case 'plan_skip':
+            $isOn = match ($field('value')) {
+                '1' => true,
+                '0' => false,
+                default => throw new Failure('invalid', 'value'),
+            };
+            $field('action') === 'plan_skip' ? Schedule::skip($field('id'), $isOn) : Schedule::enable($field('id'), $isOn);
+            break;
+        case 'setting':
+            if (!in_array($field('value'), ['0', '1'], true)) {
+                throw new Failure('invalid', 'value');
+            }
+            saveSetting($field('name'), $field('value') === '1');
+            break;
+        default:
+            throw new Failure('invalid', 'action');
+    }
+    // Let the app see the change at once. The change itself is already saved.
+    try {
+        Collector::run();
+    } catch (\Throwable $e) {
+        logLine('status not updated: ' . $e->getMessage());
+    }
+    $answer(200, $result);
+} catch (Failure $e) {
+    $answer(in_array($e->reason, ['invalid', 'unknown', 'too_many', 'past', 'no_container', 'unknown_plan', 'too_many_plans'], true) ? 400 : 503, ['ok' => false, 'error' => $e->reason]);
+} catch (\Throwable $e) {
+    error_log('raidboard: ' . $e->getMessage());
+    $answer(500, ['ok' => false, 'error' => 'internal']);
+}
+]]></INLINE>
+<SHA256>a5aa58d00b7805a78a647df9ccb820c206bfef2519fe0809f494131814dcffc6</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/include/texts.table.php" Mode="0644">
+<INLINE><![CDATA[
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+// Raidboard plugin for Unraid(R). See LICENSE.
+declare(strict_types=1);
+
+return [
+    'en' => [
+        'phones' => 'Phones',
+        'app_link' => 'Raidboard, the app for Android',
+        'phone' => 'Phone',
+        'from' => 'Messages from',
+        'normal' => 'Notice',
+        'warning' => 'Warning',
+        'alert' => 'Alert',
+        'last' => 'Last message',
+        'never' => 'none yet',
+        'sent' => 'delivered to the push service',
+        'gone' => 'signed off, please connect it again in the app',
+        'retry' => 'push service not reachable, will be repeated',
+        'failed' => 'refused by the push service (%s)',
+        'test' => 'Send test',
+        'remove' => 'Remove',
+        'confirm_remove' => 'Remove this phone?',
+        'no_phones' => 'No phone is connected. Connect it in the Raidboard app.',
+        'functions' => 'Functions',
+        'push' => 'Instant messages',
+        'smart' => 'SMART values',
+        'updates' => 'Plugin updates',
+        'discovery' => 'Find server in home network',
+        'ok' => 'active',
+        'off' => 'switched off',
+        'blocked' => 'blocked by a setting',
+        'waiting' => 'waiting',
+        'unavailable' => 'not available on this server',
+        'error' => 'error',
+        'agents_off' => 'Tick "Agents" in the notification settings, otherwise Unraid passes no messages on.',
+        'agents_some' => 'Unraid does not pass on these levels: %s. Tick "Agents" for them in the notification settings.',
+        'open_notifications' => 'Open notification settings',
+        'no_smart' => 'Unraid has stored no SMART values yet.',
+        'no_mdns' => 'The network discovery service is missing.',
+        'no_port' => 'The port of the web interface is unknown.',
+        'never_checked' => 'Unraid has not looked for updates since the last start.',
+        'damaged' => 'A settings file is damaged. Details are in the system log.',
+        'boot_missing' => 'The boot drive cannot be found. Messages still go out until the next restart.',
+        'boot_readonly' => 'The boot drive can only be read, it may be failing. Changes cannot be saved.',
+        'storage' => 'A file could not be read or written.',
+        'crypto' => 'Encryption is not available.',
+        'internal' => 'Unexpected error. Details are in the system log.',
+        'stale' => 'The last run was %s minutes ago. The schedule does not seem to work.',
+        'no_status' => 'No values yet. They appear within five minutes.',
+        'switch_on' => 'Switch on',
+        'switch_off' => 'Switch off',
+        'discovery_note' => 'When switched on, the server announces its name and the port of the web interface in the local network.',
+        'privacy' => 'Messages are encrypted for the phone. The push service (usually Google) sees when a message is sent, not what it says.',
+        'settings' => 'Settings',
+        'done' => 'Done',
+        'request_failed' => 'That did not work: %s',
+        'broken' => 'This page could not be shown. Raidboard changes nothing else in Unraid.',
+        'invalid' => 'invalid input',
+        'unknown' => 'phone not found',
+        'busy' => 'busy, please try again',
+        'too_many' => 'no more than ten phones',
+        'fans' => 'Fans',
+        'gpu' => 'Graphics card',
+        'zfs' => 'ZFS',
+        'history' => 'History',
+        'schedule' => 'Planned actions',
+        'no_fans' => 'No turning fan was found. Some mainboards need an extra driver for this.',
+        'no_gpu' => 'No graphics card is in use by Unraid itself.',
+        'no_zfs' => 'There is no ZFS pool.',
+        'no_zone' => 'The time zone of the server is unclear, so nothing is run on schedule. Set it under Settings, Date and Time.',
+        'no_plans' => 'Nothing is planned. Plans are made in the Raidboard app.',
+        'action' => 'Action',
+        'when' => 'When',
+        'next' => 'Next time',
+        'last_run' => 'Last time',
+        'once' => 'once on %s',
+        'daily' => 'daily',
+        'day_1' => 'Mon',
+        'day_2' => 'Tue',
+        'day_3' => 'Wed',
+        'day_4' => 'Thu',
+        'day_5' => 'Fri',
+        'day_6' => 'Sat',
+        'day_7' => 'Sun',
+        'left_out' => 'will be left out',
+        'skip' => 'Leave out once',
+        'unskip' => 'Do not leave out',
+        'confirm_plan_remove' => 'Remove this plan?',
+        'container_start' => 'Start container',
+        'container_stop' => 'Stop container',
+        'container_restart' => 'Restart container',
+        'shutdown' => 'Shut down server',
+        'reboot' => 'Restart server',
+        'announce_shutdown' => 'The server shuts down at %s',
+        'announce_reboot' => 'The server restarts at %s',
+        'announce_note' => 'Planned with Raidboard. It can be cancelled in the app or under Settings, Raidboard.',
+        'plan_not_done' => 'Not carried out: %s',
+        'plan_done' => 'done',
+        'plan_failed' => 'failed',
+        'plan_skipped' => 'left out',
+        'cancelled' => 'cancelled',
+        'not_announced' => 'It could not be announced in time.',
+        'array_busy' => 'A parity check or another operation on the array is running.',
+        'mover' => 'The mover is running.',
+        'refused' => 'Unraid did not accept the command.',
+        'no_container' => 'There is no such container, or Docker is not running.',
+        'not_running' => 'The container was not running.',
+        'docker' => 'Docker reported an error.',
+        'past' => 'This time is over or too close.',
+        'unknown_plan' => 'plan not found',
+    ],
+    'de' => [
+        'phones' => 'Handys',
+        'app_link' => 'Raidboard, die App für Android',
+        'phone' => 'Handy',
+        'from' => 'Meldungen ab',
+        'normal' => 'Hinweis',
+        'warning' => 'Warnung',
+        'alert' => 'Alarm',
+        'last' => 'Letzte Meldung',
+        'never' => 'noch keine',
+        'sent' => 'an den Zustelldienst übergeben',
+        'gone' => 'abgemeldet, bitte in der App neu verbinden',
+        'retry' => 'Zustelldienst nicht erreichbar, wird wiederholt',
+        'failed' => 'vom Zustelldienst abgelehnt (%s)',
+        'test' => 'Test senden',
+        'remove' => 'Entfernen',
+        'confirm_remove' => 'Dieses Handy entfernen?',
+        'no_phones' => 'Kein Handy verbunden. Das geht in der Raidboard-App.',
+        'functions' => 'Funktionen',
+        'push' => 'Sofortmeldungen',
+        'smart' => 'SMART-Werte',
+        'updates' => 'Plugin-Updates',
+        'discovery' => 'Server im Heimnetz finden',
+        'ok' => 'aktiv',
+        'off' => 'ausgeschaltet',
+        'blocked' => 'durch eine Einstellung blockiert',
+        'waiting' => 'wartet',
+        'unavailable' => 'auf diesem Server nicht verfügbar',
+        'error' => 'Fehler',
+        'agents_off' => 'In den Benachrichtigungseinstellungen „Agenten“ ankreuzen, sonst gibt Unraid keine Meldungen weiter.',
+        'agents_some' => 'Diese Stufen gibt Unraid nicht weiter: %s. Dafür in den Benachrichtigungseinstellungen „Agenten“ ankreuzen.',
+        'open_notifications' => 'Benachrichtigungseinstellungen öffnen',
+        'no_smart' => 'Unraid hat noch keine SMART-Werte abgelegt.',
+        'no_mdns' => 'Der Dienst für die Suche im Netzwerk fehlt.',
+        'no_port' => 'Der Port der Weboberfläche ist unbekannt.',
+        'never_checked' => 'Unraid hat seit dem letzten Start nicht nach Updates gesucht.',
+        'damaged' => 'Eine Einstellungsdatei ist beschädigt. Näheres steht im Systemprotokoll.',
+        'boot_missing' => 'Das Boot-Laufwerk ist nicht erreichbar. Meldungen gehen bis zum nächsten Neustart weiter raus.',
+        'boot_readonly' => 'Das Boot-Laufwerk lässt sich nur noch lesen, vielleicht ist es defekt. Änderungen lassen sich nicht speichern.',
+        'storage' => 'Eine Datei ließ sich nicht lesen oder schreiben.',
+        'crypto' => 'Die Verschlüsselung ist nicht verfügbar.',
+        'internal' => 'Unerwarteter Fehler. Näheres steht im Systemprotokoll.',
+        'stale' => 'Der letzte Durchlauf ist %s Minuten her. Der Zeitplan scheint nicht zu laufen.',
+        'no_status' => 'Noch keine Werte. Sie erscheinen innerhalb von fünf Minuten.',
+        'switch_on' => 'Einschalten',
+        'switch_off' => 'Ausschalten',
+        'discovery_note' => 'Eingeschaltet gibt der Server seinen Namen und den Port der Weboberfläche im lokalen Netz bekannt.',
+        'privacy' => 'Meldungen sind für das Handy verschlüsselt. Der Zustelldienst (meist Google) sieht, wann eine Meldung kommt, aber nicht, was darin steht.',
+        'settings' => 'Einstellungen',
+        'done' => 'Erledigt',
+        'request_failed' => 'Das hat nicht geklappt: %s',
+        'broken' => 'Diese Seite ließ sich nicht anzeigen. An Unraid selbst ändert Raidboard nichts.',
+        'invalid' => 'ungültige Eingabe',
+        'unknown' => 'Handy nicht gefunden',
+        'busy' => 'gerade beschäftigt, bitte noch einmal versuchen',
+        'too_many' => 'höchstens zehn Handys',
+        'fans' => 'Lüfter',
+        'gpu' => 'Grafikkarte',
+        'zfs' => 'ZFS',
+        'history' => 'Verlauf',
+        'schedule' => 'Geplante Aktionen',
+        'no_fans' => 'Kein laufender Lüfter gefunden. Manche Mainboards brauchen dafür einen zusätzlichen Treiber.',
+        'no_gpu' => 'Unraid selbst nutzt keine Grafikkarte.',
+        'no_zfs' => 'Es gibt keinen ZFS-Pool.',
+        'no_zone' => 'Die Zeitzone des Servers ist unklar, deshalb läuft nichts nach Plan. Bitte unter Einstellungen, Datum und Uhrzeit festlegen.',
+        'no_plans' => 'Nichts geplant. Pläne legst du in der Raidboard-App an.',
+        'action' => 'Aktion',
+        'when' => 'Wann',
+        'next' => 'Nächstes Mal',
+        'last_run' => 'Letztes Mal',
+        'once' => 'einmal am %s',
+        'daily' => 'täglich',
+        'day_1' => 'Mo',
+        'day_2' => 'Di',
+        'day_3' => 'Mi',
+        'day_4' => 'Do',
+        'day_5' => 'Fr',
+        'day_6' => 'Sa',
+        'day_7' => 'So',
+        'left_out' => 'fällt aus',
+        'skip' => 'Einmal auslassen',
+        'unskip' => 'Doch ausführen',
+        'confirm_plan_remove' => 'Diesen Plan entfernen?',
+        'container_start' => 'Container starten',
+        'container_stop' => 'Container stoppen',
+        'container_restart' => 'Container neu starten',
+        'shutdown' => 'Server herunterfahren',
+        'reboot' => 'Server neu starten',
+        'announce_shutdown' => 'Der Server fährt um %s Uhr herunter',
+        'announce_reboot' => 'Der Server startet um %s Uhr neu',
+        'announce_note' => 'Mit Raidboard geplant. Abbrechen geht in der App oder unter Einstellungen, Raidboard.',
+        'plan_not_done' => 'Nicht ausgeführt: %s',
+        'plan_done' => 'ausgeführt',
+        'plan_failed' => 'fehlgeschlagen',
+        'plan_skipped' => 'ausgelassen',
+        'cancelled' => 'abgebrochen',
+        'not_announced' => 'Die Ankündigung war nicht rechtzeitig möglich.',
+        'array_busy' => 'Eine Paritätsprüfung oder ein anderer Vorgang am Array läuft noch.',
+        'mover' => 'Der Mover läuft noch.',
+        'refused' => 'Unraid hat den Befehl nicht angenommen.',
+        'no_container' => 'Diesen Container gibt es nicht oder Docker läuft nicht.',
+        'not_running' => 'Der Container lief nicht.',
+        'docker' => 'Docker hat einen Fehler gemeldet.',
+        'past' => 'Dieser Zeitpunkt ist vorbei oder zu nah.',
+        'unknown_plan' => 'Plan nicht gefunden',
+    ],
+    'es' => [
+        'phones' => 'Teléfonos',
+        'app_link' => 'Raidboard, la app para Android',
+        'phone' => 'Teléfono',
+        'from' => 'Avisos desde',
+        'normal' => 'Aviso',
+        'warning' => 'Advertencia',
+        'alert' => 'Alerta',
+        'last' => 'Último mensaje',
+        'never' => 'ninguno todavía',
+        'sent' => 'entregado al servicio de envío',
+        'gone' => 'dado de baja, vuelve a conectarlo en la app',
+        'retry' => 'servicio de envío no disponible, se repetirá',
+        'failed' => 'rechazado por el servicio de envío (%s)',
+        'test' => 'Enviar prueba',
+        'remove' => 'Quitar',
+        'confirm_remove' => '¿Quitar este teléfono?',
+        'no_phones' => 'No hay ningún teléfono conectado. Conéctalo en la app Raidboard.',
+        'functions' => 'Funciones',
+        'push' => 'Mensajes instantáneos',
+        'smart' => 'Valores SMART',
+        'updates' => 'Actualizaciones de plugins',
+        'discovery' => 'Encontrar el servidor en la red local',
+        'ok' => 'activo',
+        'off' => 'desactivado',
+        'blocked' => 'bloqueado por un ajuste',
+        'waiting' => 'en espera',
+        'unavailable' => 'no disponible en este servidor',
+        'error' => 'error',
+        'agents_off' => 'Marca «Agentes» en los ajustes de notificaciones; si no, Unraid no reenvía ningún mensaje.',
+        'agents_some' => 'Unraid no reenvía estos niveles: %s. Marca «Agentes» para ellos en los ajustes de notificaciones.',
+        'open_notifications' => 'Abrir los ajustes de notificaciones',
+        'no_smart' => 'Unraid aún no ha guardado valores SMART.',
+        'no_mdns' => 'Falta el servicio de búsqueda en la red.',
+        'no_port' => 'Se desconoce el puerto de la interfaz web.',
+        'never_checked' => 'Unraid no ha buscado actualizaciones desde el último inicio.',
+        'damaged' => 'Un archivo de ajustes está dañado. Los detalles están en el registro del sistema.',
+        'boot_missing' => 'No se encuentra la unidad de arranque. Los mensajes se siguen enviando hasta el próximo reinicio.',
+        'boot_readonly' => 'La unidad de arranque solo se puede leer, quizá esté fallando. Los cambios no se pueden guardar.',
+        'storage' => 'No se pudo leer o escribir un archivo.',
+        'crypto' => 'El cifrado no está disponible.',
+        'internal' => 'Error inesperado. Los detalles están en el registro del sistema.',
+        'stale' => 'La última ejecución fue hace %s minutos. Parece que la programación no funciona.',
+        'no_status' => 'Aún no hay valores. Aparecerán en cinco minutos.',
+        'switch_on' => 'Activar',
+        'switch_off' => 'Desactivar',
+        'discovery_note' => 'Si está activado, el servidor anuncia en la red local su nombre y el puerto de la interfaz web.',
+        'privacy' => 'Los mensajes van cifrados para el teléfono. El servicio de envío (normalmente Google) ve cuándo se envía un mensaje, no su contenido.',
+        'settings' => 'Ajustes',
+        'done' => 'Hecho',
+        'request_failed' => 'No ha funcionado: %s',
+        'broken' => 'No se pudo mostrar esta página. Raidboard no cambia nada más en Unraid.',
+        'invalid' => 'datos no válidos',
+        'unknown' => 'teléfono no encontrado',
+        'busy' => 'ocupado, inténtalo de nuevo',
+        'too_many' => 'diez teléfonos como máximo',
+        'fans' => 'Ventiladores',
+        'gpu' => 'Tarjeta gráfica',
+        'zfs' => 'ZFS',
+        'history' => 'Historial',
+        'schedule' => 'Acciones programadas',
+        'no_fans' => 'No se ha encontrado ningún ventilador en marcha. Algunas placas base necesitan un controlador adicional.',
+        'no_gpu' => 'Unraid no utiliza ninguna tarjeta gráfica.',
+        'no_zfs' => 'No hay ningún pool ZFS.',
+        'no_zone' => 'La zona horaria del servidor no está clara, así que no se ejecuta nada programado. Configúrala en Ajustes, Fecha y hora.',
+        'no_plans' => 'No hay nada programado. Los planes se crean en la app Raidboard.',
+        'action' => 'Acción',
+        'when' => 'Cuándo',
+        'next' => 'Próxima vez',
+        'last_run' => 'Última vez',
+        'once' => 'una vez el %s',
+        'daily' => 'a diario',
+        'day_1' => 'lun',
+        'day_2' => 'mar',
+        'day_3' => 'mié',
+        'day_4' => 'jue',
+        'day_5' => 'vie',
+        'day_6' => 'sáb',
+        'day_7' => 'dom',
+        'left_out' => 'se omitirá',
+        'skip' => 'Omitir una vez',
+        'unskip' => 'No omitir',
+        'confirm_plan_remove' => '¿Quitar este plan?',
+        'container_start' => 'Iniciar contenedor',
+        'container_stop' => 'Detener contenedor',
+        'container_restart' => 'Reiniciar contenedor',
+        'shutdown' => 'Apagar el servidor',
+        'reboot' => 'Reiniciar el servidor',
+        'announce_shutdown' => 'El servidor se apagará a las %s',
+        'announce_reboot' => 'El servidor se reiniciará a las %s',
+        'announce_note' => 'Programado con Raidboard. Se puede cancelar en la app o en Ajustes, Raidboard.',
+        'plan_not_done' => 'No se ha ejecutado: %s',
+        'plan_done' => 'ejecutada',
+        'plan_failed' => 'ha fallado',
+        'plan_skipped' => 'omitida',
+        'cancelled' => 'cancelada',
+        'not_announced' => 'No se pudo avisar a tiempo.',
+        'array_busy' => 'Hay una comprobación de paridad u otra operación del array en curso.',
+        'mover' => 'El mover está en marcha.',
+        'refused' => 'Unraid no aceptó la orden.',
+        'no_container' => 'Ese contenedor no existe o Docker no está en marcha.',
+        'not_running' => 'El contenedor no estaba en marcha.',
+        'docker' => 'Docker ha informado de un error.',
+        'past' => 'Ese momento ya ha pasado o está demasiado cerca.',
+        'unknown_plan' => 'plan no encontrado',
+    ],
+];
+]]></INLINE>
+<SHA256>41d0d046909d3130cd21268402709309f39c7de8996545287482ef55993295a8</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/raidboard.cron" Mode="0644">
+<INLINE><![CDATA[
+# Raidboard: refresh the values for the app
+*/5 * * * * timeout 240 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect &> /dev/null
+# Raidboard: planned actions, only if there are any
+* * * * * grep -qs '"action"' /boot/config/plugins/raidboard/schedule.json && timeout 1800 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/plans &> /dev/null
+]]></INLINE>
+<SHA256>1437f251ab95718c932d5f97017bd4b77cb43da25410ed1513e37a495002cec4</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/agent.sh" Mode="0644">
+<INLINE><![CDATA[
+#!/bin/bash
+# Raidboard notification agent, managed by the Raidboard plugin.
+# Unraid waits for this script. It therefore only stores the message and ends at once.
+script=/usr/local/emhttp/plugins/raidboard/scripts/enqueue
+[[ -f $script ]] && timeout 5 /usr/bin/php -q "$script" </dev/null >/dev/null 2>&1
+exit 0
+]]></INLINE>
+<SHA256>cb2811a5ecf338ea27e8e47272f24051f2604769d8c2a17baea600d5d4e6a96f</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/collect" Mode="0644">
+<INLINE><![CDATA[
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Runs every five minutes: writes the status file and repeats failed deliveries.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+ini_set('memory_limit', '96M');
+require_once dirname(__DIR__) . '/include/Collector.php';
+foreach ([fn () => Collector::run(true), Push::deliver(...)] as $step) {
+    try {
+        $step();
+    } catch (\Throwable $e) {
+        logLine('collect: ' . $e->getMessage());
+    }
+}
+]]></INLINE>
+<SHA256>aaf8b3c9c5cd2237429533310d755aa5c4b6ec5acca0a442efdc651574b56d83</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/deliver" Mode="0644">
+<INLINE><![CDATA[
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Started in the background for every new message.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+ini_set('memory_limit', '96M');
+require_once dirname(__DIR__) . '/include/Push.php';
+try {
+    Push::deliver();
+} catch (\Throwable $e) {
+    logLine('deliver: ' . $e->getMessage());
+}
+]]></INLINE>
+<SHA256>a0bc279d54ba01c9fc18aa8fb6963583258c8da34a2d5eafe5efde84f0f0b8f3</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/enqueue" Mode="0644">
+<INLINE><![CDATA[
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Called through the notification agent. Unraid passes the message in environment variables.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/Push.php';
+try {
+    $fields = [];
+    foreach (['EVENT', 'SUBJECT', 'DESCRIPTION', 'IMPORTANCE', 'CONTENT', 'LINK'] as $name) {
+        $fields[strtolower($name)] = substr((string)getenv($name), 0, 8192);
+    }
+    Push::enqueue($fields);
+} catch (\Throwable $e) {
+    logLine('enqueue: ' . $e->getMessage());
+}
+]]></INLINE>
+<SHA256>1344080fb84bc54fc7ab576b6126b4a459949462e481bf606202159490cc2077</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/plans" Mode="0644">
+<INLINE><![CDATA[
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Runs every minute as long as there is a planned action.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/Collector.php';
+try {
+    if (Schedule::tick()) {
+        Collector::run();
+    }
+} catch (\Throwable $e) {
+    logLine('plans: ' . $e->getMessage());
+}
+]]></INLINE>
+<SHA256>2100c615ba58c46bfd5902918529c6c87488df2021253856b0bf8d4564d17741</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/scripts/save" Mode="0644">
+<INLINE><![CDATA[
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Started when the array stops: keeps the history over a restart.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/History.php';
+try {
+    if (settings()['history']) {
+        History::save();
+    }
+} catch (\Throwable $e) {
+    logLine('save: ' . $e->getMessage());
+}
+]]></INLINE>
+<SHA256>2bd9f5986d348ed833fc5f069a3042f1d2fd8a6c1e9b998bca90fbeff2712c55</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/icons/raidboard.png" Mode="0644" Type="base64">
+<INLINE><![CDATA[
+iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAMAAABg3Am1AAABSWlDQ1BJQ0MgUHJvZmlsZQAAeJxjYGB8kJOcW8yiwMCQm1dSFOTupBARGaXA/oiBmUGEgZOB
+j0E2Mbm4wDfYLYQBCIoTy4uTS4pyGFDAt2sMjCD6sm5GYl5K5cv9YVF2jNualVtD3b77r2LAD7hSUouTgfQfIFZJLigqYWBgBLqGQam8pADEdgGyRZIzElOA
+7AggW6cI6EAguwUkng5hzwCxkyDsNSB2UUiQM5B9AMhWSEdiJyGxc3NKk6FuALmeJzUvNBhIcwCxDEMxQxCDO4MTDjVsYDXOQGjAwAAKL/RwKE4zNoLo4rFn
+YGC9+///ZzUGBvYJDAx/J/3//3vh//9/FzEwMN9hYDhQiNCfv4CBweITULwfIZY0jYFheycDg8QthJgKUB1/KwPDtiMFiUWJYCFmIGZKy2Rg+LScgYE3koFB
++AIwaKMB4+JfsfmfKnMAAAGAUExURf6HOv+YR/7+8f55MP+hTP7VsP7Kpf2KQv+mTfxmG04nGlEzKf6obmc5Kf+SPf3px/721PlpKUstJO9XGv7Fm/+JO2hD
+Nf6zdfZ5SmZMQsimio02Fv+JO/+KO8q2muxZJv+dTP7ivVVDOnExGqpFG6N9aP69kTkiHT0pJJdHJLqmkdRXHNRZIf+KPP+dS/+cS/+kTP+kTEcbEZx1OZZ6
+aq9qTrJ1W8ZMGc17WueEYf+cZzYYEF1NRWpWTHpsZIZUOZVZQZNkN59zXKtNIsnDvOVLFvBuQv+bS/+jTO7u5f/+cIkuD5eNhpuRh7xSJKFeQ6OHdbmcUaef
+l7qzqNqAXcCkUNbTyuBPIP9zHeKkgfrrWvTnbAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIl3GI4AAACAdFJOU/7+///9////AP///////////////wf///////8vjf//
+B////////////////8ovjS+N////////////////////////////ysr/////////////////////////AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA
+AAAAAAAAjcDqwgAAAstJREFUeNqN1mdT4zAQBmC5xZZsxZU4hZBAQggECB2OzsHRrvf2///HreSm2I65/ZTJvI9WljWzRgavnd1HVVWlOYUQ2uouGsYCJBHP
+76q85gEdseouMMHAjqq+ACKBFkEgIT8L6vUCYAJASb5er6thKKEUJGIBwG4+D0tbgS3LsjOKSQa6Bso2xAiE1UBz5Lg0C0X5BKBFJDSAcKjZ8kwFrIkAuugx
+iathkAvzsi2EBLGF4ryqyfMKmggtEjA/z5vkgRTKlRWiAnCcKmBLmYheAJyO88KmMiBxMFc83b07/yQCKQal5MeXyxXTNA8EEF0HSysK++vBuemZK61WY7UE
+1JhYTsXd+wtzDOGLVuPqxlu1lDyocaDxm/G0cbniRUs3KKV/n2kF0OB8l86isMmqQb9/Lu+QtADgtaIwPIEJziMHlcBZIpSFIU0pQ3QAHVAR1DLQYDFIA6Lr
+my5uSi8BvrRH1z/0MJSrCJdPAFzYNgC+9O0mjtKwf0WpBrAPnKR5YVcvA0ws2057oAhh+KU4Ia4CGx0lWRhP1ukmdkd6EQSxiABbHU9uqTn2BvgXa4LKQY0d
+EwMYD83xmHSOfewfd45OE6BnIG3htN8y0BkMfYz9Yedmn7y2qoDd3hu67KlhaUI88ueZQIf4YBOgW0EiABCPTibDAVlbI4R6+9BB4mcgAEk/HaUP0Ya7RHga
+8pTs7ZHDZpwXgHtvBRnwWJiYnFwfvWq6ST4Dit/TRwIwWdpsHJ5Auuemj5ACmGPuGxeaRIDypSF83/N9P81n74HPMcX/qY8YOCP06vCbDktDOL4hBcBGJVJY
+E+33x5Mo7Cd3TxQPMwL5flNvNiGMxXCW30JTYbLxJuyVKYXKBsr27OSM/y9P85FlTKsFmikYiv2+JJWS0oKx2ze2/1/wwV4i6vPz7NOhb/SneVFGso+TvmFs
+Tx9yImfSz59/py9M1FJmMUEAAAAASUVORK5CYII=
+]]></INLINE>
+<SHA256>351297d3e56ca2cb6d6544af3e0e7b1849857e9385419e051b979e83c3e2f6ca</SHA256>
+</FILE>
+<FILE Name="/usr/local/raidboard-staging/images/raidboard.png" Mode="0644" Type="base64">
+<INLINE><![CDATA[
+iVBORw0KGgoAAAANSUhEUgAAAIAAAACACAMAAAD04JH5AAABSWlDQ1BJQ0MgUHJvZmlsZQAAeJxjYGB8kJOcW8yiwMCQm1dSFOTupBARGaXA/oiBmUGEgZOB
+j0E2Mbm4wDfYLYQBCIoTy4uTS4pyGFDAt2sMjCD6sm5GYl5K5cv9YVF2jNualVtD3b77r2LAD7hSUouTgfQfIFZJLigqYWBgBLqGQam8pADEdgGyRZIzElOA
+7AggW6cI6EAguwUkng5hzwCxkyDsNSB2UUiQM5B9AMhWSEdiJyGxc3NKk6FuALmeJzUvNBhIcwCxDEMxQxCDO4MTDjVsYDXOQGjAwAAKL/RwKE4zNoLo4rFn
+YGC9+///ZzUGBvYJDAx/J/3//3vh//9/FzEwMN9hYDhQiNCfv4CBweITULwfIZY0jYFheycDg8QthJgKUB1/KwPDtiMFiUWJYCFmIGZKy2Rg+LScgYE3koFB
++AIwaKMB4+JfsfmfKnMAAAGAUExURf6GOv6YSP7+8f56MP+hTP7Kpf7Vsf+lTf6MQv1nG1E0KWQ6K/1pJk0nGkwtIv7pxv721P+RPf7EnGhBMv6ndf7hvfdY
+GP2ZbP+JO/y3jWhWTWYsGcs5DzscE89EFkEeE/h5Sf+dS/+ydtRWKOhJFbSLcrSTe/38cE9DO1dKQ4xGKu9bJWoxHToiHJI2GT0zLt6xlP+JO/+KO/ishNBL
+Iv+JO/SLZN6niDwqJbA5FKtMJP+KO/+KO/+KO11RSa6ah/+dS/+cS/+kTP+jTPbcx2hNQXBjWtZVHf+cS/+kTJFXNrVmStB6WelrRLpFGrVTKcunTs/Huf+c
+S/+cS/+bS/+jS/+jTP+jTGUtIndsYXxzao48IpZkM4V7caZcQbqzppWMgpyTibN2MrmMQ7aqmdaHZ9u3U8O8sNnTxOO7SujOWvzsXPrsbJCHe79wVKh3YL2R
+SrSsocNvUMR/Yt2BXsGTPcibTNLLwv9wH+HJZfnXTu7p4v/6Xv//gAAAAAAAAEgCks8AAACAdFJOU/7+///+//8A/////////////////////wX/////////
+/wX///////////////////+St///M///////THLT//+St5K3/////zMz//////////9MctNMctP/////////////////////////////////////////////
+/////wAAIB4HzwAACeFJREFUeNq1m4dX28gWxkfIsoWtkYxtLAzG2JiNwZSEQAopm7DJSyG7aZuyu3nb63u7r/f2v7+5U6SRNKNii3tOCGDg+93v3ima40E1
+Zbz+4N7bCg2jYswRS0uIxu3LhzdXyN9dWYkroaT44zf3KlIYcwEYKIzLt64kERIAryPq8wKQsG2Z4WYcIQbwuGx5AoBQBAFc0AJ8UElGCQ7IAAgdrsgEMsDr
+t+XLA0BUn3TkTYlAAnhTqZwTQJwA3QobAaXaXwYAI4gxHAYEKF2/LICECQEBStevnJM+JZAB3pyzvoLgFiNgAI/n0V9iUVAfoSuUgAHMrk+EO72W1ep1jKWi
+BCvQBmiOBoCsN1veAg2v2lG6oJXnbYBSClDJSr1VbS4E0fRaChNCA2x1EQDgXlF9Il7pVb2FaDSb9xN1sO00gssMoGAHyr7HCTzLQDoATR+iQgYkfE+a0IuY
+YMsWIJUFKL8BxPfNqreQHsSEDlLIa/rwCinBmzz6et8VdeiJOmQD3CIAbzP1M3xPmlDtoKUEgJLgNgHQG8A/ZvuuMSHbADIZoddqfSHeWl6YIZpNYgKKtKAG
+4SbSL8OKoV7EhJaB7OwaHKJ7avnN2cXDaQkh2QH1QERvlQWoLswfdFrK6oLbSKFubC6UEjAt2ZkIivxL0mcm+HIdcgEYFW+hxPAkE3ICtMrUJ3XgnaCZCFCi
+Aco1gBLQpdDOA2BAB3rNZrkEXg/pDVADlExw30C5AOjka/Q8IGiWboGdD4DOgV65JvAusDMAxOK7Wa0ul01QTalBEsCqVks2IQ9AuP3YtEol8L787NMqANjF
+AMopwz++frBdr9cvZQFEtn8cgJswu/j9P33+fp1FL7MESoA5TPjPj1+tbteDuJQOENt9EwBBUJ2J4Kc7n+6E4vXt7UwH9ACFe9H7MvCdiu+srj5YddMBjBQH
+CpngvWAtF2RO1Vfb7YwSqACKE/z03Wc7sdRXQbzdyAIwsgBYL6am/uPvVusXJfH3QfxXbRGzAEQIUk14EWm57SD1RgP+NcCD+QGICUqC+9ByidSFcLv9x389
+h//c+QEUZfBefPVgm4m7VHyH+y7U242//28y+aExI0CcoBoheHGHtNzFQHw7IQ5x9stkMvmFdGE5ALQMXP87Lu4GvjNxKDu8wBrgjOhPfiscQEUBkgThTukC
+jvgeEQc0/uVvCMCvCU1BgE46ADDcIQA70dSZuGhIBtD49vlZvU0B7BkALC1A8w52dx7sRH0X4m4AQL9NWqA0gGUZoN5m6o3Ad9EUruuGvUh/IH0t0ANYqQCh
++MVQHNRFC7SpNnzDvTabA8rZiMYFDiBSp7KuK9RlcaiJe1QWgBcFqF8X6lw8VOdf0344R4D9WOowGsLUQXw63nXGjUuzAlg5AILUWVMIcfID0xtjh4VvGecD
+gLFSHey4QVIPwrRndcBKBYAujInDh8b02a6zCMKLNBxnSMKeH6CaBAjEMe3E624dfAdNLk71AcA0zZkArCgAJ7iwEQK4UAfWCrTlEuqkAqBu2GaJAMIBzNWv
+u9ByVHFxMaGObMP3DbMUAE8A4CB14nuDiS/GxCFz0n+GT7InYLMBWEqADTb4ibgLvqvUWeq2Ydumyb43I4AVGQYA4AFA0HI6cZMezDFxkj15YVYAKwLgcQCS
+elJcTh3EHZ66DRhlAXgAgN2GXhyF4kzfalbtQgAtDQEDIAgX1vGiqew5Jm5GXukteM2qUzLAWleSEeJwCBGmHrwKzVsIoNXSFCEOYJr/lMVtWbz7bNrmn/ZI
+0Y66pQM4JhvndH6BzCXfH95ow5rU5RZYXs9ZLASgI+AAHgdwYIYlf8KUU394Yyp2Sd2gCvQzVACglWbBcgAAk4ucenc8pdtEl82R3WgvzANg6QAW476zlZEE
+PngqA2gKYOsAWsUASMs1ZPG9g0E3kO8+tHu6g9rcAFYE4L0owMM2E6fqeO3g6VYo3h28e4fJtlzTgWTgagCUFiwvKwEOrouVEe+dRFJ/+g42TfiapQaw0wBU
+BDoArPC9+/SAbM4x3TVoAewCAFaaAxgfSKkT30/21sg24Zsfvg0BzKIALRXAMgfAfQlgEEl9cHKwRipChL/572Ty/BMOYKp2hYUAhAXLVe+9DbxxQgmi0z5J
+HcQx3qMbtn9PJpOfG/UQII6gdsDopVqwzADw+trYlAGY75gGfVZwpz/DCYnsQJJBBWB3NARRALy+fhDOA1snLHW8vr/v8iOCNXpC4sYBZASlA7bR6fUyAchj
+AN74ZCz7TpD2r8NwwAwA7/3tOdGHErSGpo5AAWD7nSMVQQRge5XO+QcDnvq+EOclAII668UGPuqZhQCIB8KE5EzAAehzNy85pB6IBwD80WVvD+NrvqMGUDch
+9GZgghaAPhm6NPV9WRz0Gxxgbw0Q17Gvr4AaYGgODZ+ZkArg7ifEsTiWYOJ4AzfOvrf1BqgACIGzuztkJqQCxNXFsUSQOp4+udrp+Y6jzF8PgExnq+/Y1ITE
+ehQCuPvJ1ANxkvoXH/pHRx1/GDymKfQ1AJRgEDMhAVDfj6fOxDfWcWP6+6sdIu5fHRI3Q/3ERKgFMJ1uvz+OmMA3JRJApOpEnKfefvK93+l0iPhHu7tb3d3A
+gHyLEQm+0dzq94e+fxQnCAAIQZ11vPCdpH72IRX37eHu8WDA5DmAUh9p3o9OCbr9E9mE4ClZAPAzGuH7Gmk5v8N8Hw/6RL0rDonUi6F6S8YtAAJqggMjsqUB
+4Oq85Zj4R+NjKh6cUplafeWuWFjATdg6ORYmJACo8eD79M8sdXs4Po6krhuAWQAhAW1GbkLwjAirYTDapk/+GqQ+6Pfl1B3dEpANIA4WgYDU4XgIJlgyAPP9
+GWu5qzb4Hk09pl4UIDjaFCbYdDgwgj+QOY74/kT47hzHU0+qawle5SAQ05JYHP6C21+EqQ9o6o6Toa4GuI1OjSwCYcKYrtIQR74vhnofUt/NIa4BuIzuGtkE
+KDAB0ibaHfCdt1xOcQ3AIXpp5CXokmY06cEbjDbhu5k/1G/pHBm5CEQd+oNjMsNC6oW0tS24gmqvUt/CHkUgDDQKi+vGILyt9+Ncl8VCCGTOELqzenhj86Ps
+CxRxhtL04a3do9ppniscsV8sRZ29uX2UacEcCCgj6Nv7sy0Q91gSvz+XeHDBIY8FOgINA8oZ/IrHqHY372UeVGqISy6j0ajAfaISAYJrPrmKUD6AdNFplDEb
+nQtB5KpXvjYoFSF62W1UjGCpFP3Ibbu8BEslESQvPI5y9kE5CMorn6Pay1cFAOZA0F16HdVGhcowK4L+2u+oVnt0WgRgFoTUi8+kEWovCyIUY8i8+g0Ijz4+
+PR+EfJffAaE2enn39FV+gmwQ/fX//wPOS8x+nw6gpQAAAABJRU5ErkJggg==
+]]></INLINE>
+<SHA256>4293b5591516f375c1c63615c00624e98e6dba7e4a53368b1de33a2715afece4</SHA256>
+</FILE>
+
+<FILE Run="/bin/bash" Method="install">
+<INLINE><![CDATA[
+#!/bin/bash
+# Checks the complete new version first and only then replaces the old one.
+staging=/usr/local/raidboard-staging
+live=/usr/local/emhttp/plugins/raidboard
+old=/usr/local/raidboard-old
+config=/boot/config/plugins/raidboard
+agents=/boot/config/plugins/dynamix/notifications/agents
+
+fail() {
+  echo "Raidboard: $1. Nothing was changed."
+  rm -rf "$staging"
+  exit 1
+}
+
+# Unraid tells plugins apart only by the name of the file, and it looks for the schedule
+# under that name. The plugin manager calls this script /tmp/inline<n>-<name of the file>.sh.
+name=${0##*/}
+if [[ $name =~ ^inline[0-9]*-(.*)\.sh$ && ${BASH_REMATCH[1]} != raidboard ]]; then
+  fail "the file must be named raidboard.plg, please rename it and install it again"
+fi
+
+cd "$staging" || fail "files are missing"
+sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
+605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad  LICENSE
+8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209  README.md
+a0a3343142ac2bccb2520df7c3d477f3f4148691084f53b309daaa6c87cdd5cd  Raidboard.page
+e100e035d5c45da03c78177ac63c2804809fe0e691c87baad53664549b9ceea0  RaidboardTile.page
+d07459dfd13b052299554304ddd1a5721b9df9b2dac50589dfaf732af1ba2175  VERSION
+95e658eb2c590c06eb65ebaada93b4999dc522687df731fde4dc011842ea0e71  event/stopping_svcs
+7f0a6f9587bc7f6972fe36b7282ce6c490da5cddffbb560321f9b4742ddcafb7  include/Collector.php
+de13ba7d0395bf486e48794069b5ed8f75e956f37becade6acc66e64982581d5  include/Common.php
+8df73531db02452f1bff6bd03353b3890152d0437dc6195724817715b40abc33  include/History.php
+d3858b16d0aa3b2a85ce6c85117969619c6511f2b2911fdd2d868b9cd60583cb  include/Push.php
+03b7e45e7742735d9eb68fa06bd8fd55d926a2934769816d57e84dd62f22bcc8  include/Schedule.php
+3edd976ea0d649c4bc78d2ad6b7be057a69495c234ed0561cb089cf93f810702  include/Sensors.php
+4fd29466ad2433c0ba9870bf1f27aa44efb9dc2e181a1bebb17bbbb960bf4943  include/Texts.php
+1ef0725e8c3645a4f7ca23071fc25cbf68c52dc8c032a3e45b7fdaf8f3e773f1  include/View.php
+50b69a4c5b2d0384b448fd4ed3335c317f0e89a3a4c32cc0aff81bd1002b62a8  include/WebPush.php
+a5aa58d00b7805a78a647df9ccb820c206bfef2519fe0809f494131814dcffc6  include/action.php
+41d0d046909d3130cd21268402709309f39c7de8996545287482ef55993295a8  include/texts.table.php
+1437f251ab95718c932d5f97017bd4b77cb43da25410ed1513e37a495002cec4  raidboard.cron
+cb2811a5ecf338ea27e8e47272f24051f2604769d8c2a17baea600d5d4e6a96f  scripts/agent.sh
+aaf8b3c9c5cd2237429533310d755aa5c4b6ec5acca0a442efdc651574b56d83  scripts/collect
+a0bc279d54ba01c9fc18aa8fb6963583258c8da34a2d5eafe5efde84f0f0b8f3  scripts/deliver
+1344080fb84bc54fc7ab576b6126b4a459949462e481bf606202159490cc2077  scripts/enqueue
+2100c615ba58c46bfd5902918529c6c87488df2021253856b0bf8d4564d17741  scripts/plans
+2bd9f5986d348ed833fc5f069a3042f1d2fd8a6c1e9b998bca90fbeff2712c55  scripts/save
+351297d3e56ca2cb6d6544af3e0e7b1849857e9385419e051b979e83c3e2f6ca  icons/raidboard.png
+4293b5591516f375c1c63615c00624e98e6dba7e4a53368b1de33a2715afece4  images/raidboard.png
+SUMS
+/usr/bin/php -d auto_prepend_file= -r 'exit(PHP_VERSION_ID >= 80200 && extension_loaded("openssl") && extension_loaded("curl") && extension_loaded("mbstring") && extension_loaded("simplexml") ? 0 : 1);' </dev/null \
+  || fail "this version of PHP is not supported"
+for file in include/*.php scripts/{collect,deliver,enqueue,plans,save}; do
+  /usr/bin/php -d auto_prepend_file= -l "$file" </dev/null >/dev/null 2>&1 || fail "$file does not work with this version of PHP"
+done
+mkdir -p "$config" "$agents" || fail "the boot drive cannot be written"
+
+chown -R root:root "$staging"
+find "$staging" -type d -exec chmod 755 {} +
+chmod 755 "$staging"/scripts/{collect,deliver,enqueue,plans,save,agent.sh} "$staging/event/stopping_svcs"
+
+rm -rf "$old"
+[[ -d $live ]] && { mv "$live" "$old" || fail "the old version cannot be replaced"; }
+if ! mv "$staging" "$live"; then
+  [[ -d $old ]] && mv "$old" "$live"
+  fail "the new version cannot be put in place"
+fi
+rm -rf "$old"
+
+# Up to 2026.12.24a a renamed file became a second entry for the same plugin.
+# Removing that entry by hand would delete the files and settings of this one.
+for file in /boot/config/plugins/*.plg; do
+  name=${file##*/}
+  [[ $name == raidboard.plg ]] && continue
+  if grep -m1 '^<PLUGIN ' "$file" 2>/dev/null | grep -qF '<PLUGIN name="raidboard" author="Philipp Niebler"'; then
+    rm -f "/var/log/plugins/$name" "/tmp/plugins/$name" "$file"
+    echo "Raidboard: the second entry $name is gone."
+  fi
+done
+
+# Write to the boot drive only when something changed.
+put() { cmp -s "$1" "$2" || cp "$1" "$2"; }
+put "$live/raidboard.cron" "$config/raidboard.cron" || echo "Raidboard: the schedule could not be stored."
+put "$live/scripts/agent.sh" "$agents/Raidboard.sh" || echo "Raidboard: the notification agent could not be stored."
+
+# Unraid reads the schedule only from plugins it lists as installed, and it lists
+# this one after this script has ended. So wait for that in the background.
+setsid bash -c '
+  for i in {1..60}; do
+    sleep 2
+    if [[ -e /var/log/plugins/raidboard.plg ]]; then
+      /usr/local/sbin/update_cron
+      break
+    fi
+  done
+  timeout 120 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect
+' </dev/null >/dev/null 2>&1 &
+
+echo "Raidboard 2026.12.24c is installed. Settings: Settings > Raidboard"
+exit 0
+
+]]></INLINE>
+</FILE>
+
+<FILE Run="/bin/bash" Method="remove">
+<INLINE><![CDATA[
+#!/bin/bash
+# Removes everything the plugin has created, including keys and connected phones.
+rm -f /boot/config/plugins/dynamix/notifications/agents/Raidboard.sh
+rm -f /etc/avahi/services/raidboard.service
+rm -rf /usr/local/emhttp/plugins/raidboard /usr/local/raidboard-staging /usr/local/raidboard-old
+# A run that has just started would otherwise write its files again.
+for lock in collect deliver tick; do
+  [[ -f /var/run/raidboard/$lock.lock ]] && flock -w 15 "/var/run/raidboard/$lock.lock" true
+done
+rm -rf /boot/config/plugins/raidboard
+rm -rf /var/run/raidboard /var/log/raidboard
+rm -f /var/log/raidboard.json /var/log/raidboard-{day,week,weeks}.json
+echo "Raidboard is removed."
+exit 0
+
+]]></INLINE>
+</FILE>
+
+</PLUGIN>

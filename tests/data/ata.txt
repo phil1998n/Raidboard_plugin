@@ -1,0 +1,17 @@
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.33-Unraid] (local build)
+Copyright (C) 2002-25, Bruce Allen, Christian Franke, www.smartmontools.org
+
+=== START OF READ SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+Serial Number:    SECRET123
+
+SMART Attributes Data Structure revision number: 10
+Vendor Specific SMART Attributes with Thresholds:
+ID# ATTRIBUTE_NAME          FLAG     VALUE WORST THRESH TYPE      UPDATED  WHEN_FAILED RAW_VALUE
+  1 Raw_Read_Error_Rate     0x000f   082   064   044    Pre-fail  Always       -       154433368
+  5 Reallocated_Sector_Ct   0x0033   100   100   010    Pre-fail  Always       -       3
+  9 Power_On_Hours          0x0032   095   095   000    Old_age   Always       -       4893h+31m+02.123s
+190 Airflow_Temperature_Cel 0x0022   066   040   045    Old_age   Always   In_the_past 34 (Min/Max 24/38)
+194 Temperature_Celsius     0x0022   034   060   000    Old_age   Always       -       34 (0 19 0 0 0)
+197 Current_Pending_Sector  0x0012   100   100   000    Old_age   Always       -       0
+199 UDMA_CRC_Error_Count    0x003e   200   200   ---    Old_age   Always   FAILING_NOW 18446744073709551615

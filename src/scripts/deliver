@@ -1,0 +1,20 @@
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Started in the background for every new message.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+ini_set('memory_limit', '96M');
+require_once dirname(__DIR__) . '/include/Push.php';
+try {
+    Push::deliver();
+} catch (\Throwable $e) {
+    logLine('deliver: ' . $e->getMessage());
+}

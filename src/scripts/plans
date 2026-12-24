@@ -1,0 +1,21 @@
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Runs every minute as long as there is a planned action.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/Collector.php';
+try {
+    if (Schedule::tick()) {
+        Collector::run();
+    }
+} catch (\Throwable $e) {
+    logLine('plans: ' . $e->getMessage());
+}

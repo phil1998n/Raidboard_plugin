@@ -1,0 +1,4 @@
+#!/bin/bash
+# Unraid waits for this script while the array stops, so it must be quick and never fail.
+timeout -k 2 10 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/save </dev/null >/dev/null 2>&1
+exit 0

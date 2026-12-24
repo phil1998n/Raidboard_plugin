@@ -1,0 +1,23 @@
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Called through the notification agent. Unraid passes the message in environment variables.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/Push.php';
+try {
+    $fields = [];
+    foreach (['EVENT', 'SUBJECT', 'DESCRIPTION', 'IMPORTANCE', 'CONTENT', 'LINK'] as $name) {
+        $fields[strtolower($name)] = substr((string)getenv($name), 0, 8192);
+    }
+    Push::enqueue($fields);
+} catch (\Throwable $e) {
+    logLine('enqueue: ' . $e->getMessage());
+}

@@ -1,0 +1,21 @@
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Started when the array stops: keeps the history over a restart.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+require_once dirname(__DIR__) . '/include/History.php';
+try {
+    if (settings()['history']) {
+        History::save();
+    }
+} catch (\Throwable $e) {
+    logLine('save: ' . $e->getMessage());
+}

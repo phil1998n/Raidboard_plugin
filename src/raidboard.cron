@@ -1,0 +1,4 @@
+# Raidboard: refresh the values for the app
+*/5 * * * * timeout 240 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect &> /dev/null
+# Raidboard: planned actions, only if there are any
+* * * * * grep -qs '"action"' /boot/config/plugins/raidboard/schedule.json && timeout 1800 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/plans &> /dev/null

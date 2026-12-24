@@ -1,0 +1,18 @@
+smartctl 7.5 2025-04-30 r5714 [x86_64-linux-6.18.33-Unraid] (local build)
+
+=== START OF SMART DATA SECTION ===
+SMART overall-health self-assessment test result: PASSED
+Serial Number:                      SECRET123
+
+SMART/Health Information (NVMe Log 0x02)
+Critical Warning:                   0x00
+Temperature:                        41 Celsius
+Available Spare:                    100%
+Available Spare Threshold:          10%
+Percentage Used:                    4%
+Data Units Read:                    51,234,567 [26.2 TB]
+Data Units Written:                 62,345,678 [31.9 TB]
+Power Cycles:                       45
+Power On Hours:                     12,345
+Unsafe Shutdowns:                   12
+Media and Data Integrity Errors:    0

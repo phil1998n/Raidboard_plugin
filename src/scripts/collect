@@ -1,0 +1,22 @@
+#!/usr/bin/php -q
+<?php
+// SPDX-License-Identifier: GPL-3.0-only
+// Copyright (C) 2026 Philipp Niebler
+declare(strict_types=1);
+
+// Runs every five minutes: writes the status file and repeats failed deliveries.
+
+namespace Raidboard;
+
+if (PHP_SAPI !== 'cli') {
+    exit;
+}
+ini_set('memory_limit', '96M');
+require_once dirname(__DIR__) . '/include/Collector.php';
+foreach ([fn () => Collector::run(true), Push::deliver(...)] as $step) {
+    try {
+        $step();
+    } catch (\Throwable $e) {
+        logLine('collect: ' . $e->getMessage());
+    }
+}

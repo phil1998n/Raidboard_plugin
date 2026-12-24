@@ -1,0 +1,12 @@
+Menu="Dashboard:0"
+Markdown="false"
+---
+<?php
+// Whatever goes wrong here, the dashboard itself must still be shown.
+try {
+    require_once '/usr/local/emhttp/plugins/raidboard/include/View.php';
+    $mytiles['raidboard']['column1'] = \Raidboard\View::tile();
+} catch (\Throwable $e) {
+    error_log('raidboard: ' . $e->getMessage());
+}
+?>
