@@ -161,7 +161,9 @@ tick() { sh "faketime '+$1 minutes' php -q /usr/local/emhttp/plugins/raidboard/s
 every=days=1,2,3,4,5,6,7
 a=aaaaaaaaaaaaaaa1; b=aaaaaaaaaaaaaaa2; c=aaaaaaaaaaaaaaa3; d=aaaaaaaaaaaaaaa4
 clean() { sh 'rm -f /tmp/docker.log /tmp/power.log'; }
-[[ $(cut -d. -f1 /proc/uptime) -ge 600 ]] || echo "NOTE: this machine runs for less than ten minutes. The plugin waits that long, so the next checks will fail. Try again later."
+# The plugin waits ten minutes after the start of the server. The machine for the tests may be younger than that.
+sh 'echo "3600.00 3600.00" > /tmp/uptime; mount --bind /tmp/uptime /proc/uptime'
+ok "the time since the start can be set" "sh 'grep -q ^3600 /proc/uptime'"
 ok "nothing planned, nothing started" "tick 0; j '.schedule.plans == [] and .schedule.zone == \"Europe/Berlin\"' && ! sh 'ls /tmp/power.log'"
 ok "unknown container refused" "plan $a container_restart nothing \$(in_min 5) $every | grep -q no_container"
 ok "option instead of a name refused" "plan $a container_restart --help \$(in_min 5) $every | grep -q invalid"
