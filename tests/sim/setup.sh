@@ -32,7 +32,7 @@ if [[ ! -f /tmp/docker/$name ]]; then
 fi
 file=/tmp/docker/$name; id=$(sha256sum <<< "$name"); id=${id%% *}
 [[ -f $file ]] || exit 1
-[[ $1 == container ]] || { echo "$1 -- $name" >> /tmp/docker.log; [[ -f /tmp/slow ]] && sleep 6; }
+[[ $1 == container ]] || { echo "$1 -- $name" >> /tmp/docker.log; [[ -f /tmp/slow ]] && { t=$(cat /tmp/slow); sleep "${t:-6}"; }; }
 case $1 in
 container) echo "$id $(cat "$file") /$name" ;;
 start|restart) echo running > "$file" ;;

@@ -61,11 +61,14 @@ try {
                 '0' => false,
                 default => throw new Failure('invalid', 'value'),
             };
-            $field('action') === 'plan_skip' ? Schedule::skip($field('id'), $isOn) : Schedule::enable($field('id'), $isOn);
+            $field('action') === 'plan_skip' ? Schedule::skip($field('id'), $isOn, ctype_digit($field('next')) ? (int)$field('next') : null) : Schedule::enable($field('id'), $isOn);
             break;
         case 'setting':
             if (!in_array($field('value'), ['0', '1'], true)) {
                 throw new Failure('invalid', 'value');
+            }
+            if ($field('name') === 'schedule' && $field('value') === '1' && !settings()['schedule']) {
+                Schedule::resume();
             }
             saveSetting($field('name'), $field('value') === '1');
             break;

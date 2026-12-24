@@ -1,3 +1,12 @@
+###2026.12.24d
+- Planned actions: switching them off also counts for an action that is waiting for another one to end
+- A restart or shutdown only happens at least ten minutes after an announcement that has worked. If the message fails, it is tried again
+- Changing a plan that is switched off no longer switches it on
+- Of several restarts and shutdowns at the same time only one is carried out
+- Leaving out once always means the time that is shown
+- A phone that is removed or changed while a message is on its way counts at once
+- Removing the plugin ends what is still running
+
 ###2026.12.24c
 - Unraid finds updates of the plugin by itself
 - Link to the app

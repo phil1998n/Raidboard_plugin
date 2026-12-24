@@ -158,6 +158,11 @@ final class Push
             && ($result['address'] ?? '') === hash('sha256', $device['endpoint']));
     }
 
+    private static function wants(array $device, string $level, ?array $result): bool
+    {
+        return !self::isGone($device, $result) && (LEVELS[$level] ?? 0) >= LEVELS[$device['level']];
+    }
+
     /** Unraid's texts can hold simple HTML. The phone gets plain text. */
     private static function message(array $fields): array
     {
@@ -203,7 +208,7 @@ final class Push
         $results = self::results();
         $targets = [];
         foreach (self::devices(true) as $id => $device) {
-            if (!self::isGone($device, $results[$id] ?? null) && LEVELS[$message['level']] >= LEVELS[$device['level']]) {
+            if (self::wants($device, $message['level'], $results[$id] ?? null)) {
                 $targets[] = (string)$id;
             }
         }
@@ -293,13 +298,12 @@ final class Push
             return;
         }
         $vapid = self::vapid(true) ?? throw new Failure('damaged', 'no key');
-        $devices = self::devices(true);
-        $results = self::results();
         $again = [];
         foreach ($targets as $id) {
             $id = (string)$id;
-            $device = $devices[$id] ?? null;
-            if ($device === null || self::isGone($device, $results[$id] ?? null)) {
+            // Each phone can take ten seconds or the message may have waited, so look at the present state every time.
+            $device = settings()['push'] ? self::devices(true)[$id] ?? null : null;
+            if ($device === null || !self::wants($device, $message['level'] ?? '', self::results()[$id] ?? null)) {
                 continue;
             }
             if (time() >= $deadline) {

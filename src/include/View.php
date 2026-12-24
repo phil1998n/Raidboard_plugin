@@ -110,7 +110,7 @@ final class View
             $html .= '<tr><td>' . t($plan['action']) . ' ' . htmlspecialchars($plan['target'], ENT_QUOTES) . "</td><td>$when</td><td>"
                 . ($plan['enabled'] ? $next . ($plan['skipped'] ? ' <span class="orange-text">' . t('left_out') . '</span>' : '') : t('off'))
                 . "</td><td>$last</td><td>"
-                . ($plan['next'] !== null ? $button($plan['skipped'] ? 'unskip' : 'skip', 'plan_skip', ['id' => $plan['id'], 'value' => $plan['skipped'] ? '0' : '1']) : '')
+                . ($plan['next'] !== null ? $button($plan['skipped'] ? 'unskip' : 'skip', 'plan_skip', ['id' => $plan['id'], 'value' => $plan['skipped'] ? '0' : '1', 'next' => (string)$plan['next']]) : '')
                 . ($plan['enabled'] || $plan['date'] === null
                     ? $button($plan['enabled'] ? 'switch_off' : 'switch_on', 'plan_enable', ['id' => $plan['id'], 'value' => $plan['enabled'] ? '0' : '1']) : '')
                 . $button('remove', 'plan_remove', ['id' => $plan['id']]) . '</td></tr>';
