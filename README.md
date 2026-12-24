@@ -4,7 +4,7 @@ English | [Deutsch](README.de.md) | [Español](README.es.md)
 
 Optional companion for the Android app [Raidboard](https://github.com/phil1998n/Raidboard). The app works without it.
 
-> **Test version.** It has been tested in a replica with Unraid's original web interface (7.2 to 7.4), the previous test version also on a real server with 7.4.1. Raidboard uses the functions from version 1.2 on.
+> **First version.** Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. The app uses the functions from version 1.2 on.
 
 - **Instant messages:** passes Unraid's notifications on to the phone, encrypted from end to end
 - **SMART values** without waking a sleeping disk
@@ -17,14 +17,24 @@ Optional companion for the Android app [Raidboard](https://github.com/phil1998n/
 
 It opens no port, runs no permanent service and changes no file of Unraid. More in [SECURITY.md](SECURITY.md). The interface for the app is described in [docs/PROTOCOL.md](docs/PROTOCOL.md).
 
-Requires Unraid 7.2 or newer. For instant messages, tick *Agents* under *Settings → Notification Settings*.
+## Install
+
+1. In Unraid, open *Plugins → Install Plugin*, paste this address and install:
+
+   ```
+   https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
+   ```
+2. For instant messages, tick *Agents* under *Settings → Notification Settings*.
+3. Get the app [Raidboard](https://github.com/phil1998n/Raidboard) and connect it to your server. Everything the plugin adds is under *Settings → Raidboard plugin* in the app.
+
+Requires Unraid 7.2 or newer. Unraid finds updates by itself. Installing over an older version keeps the settings, removing the plugin deletes them.
 
 ## Build and test
 
 ```
-python3 build.py 2026.12.23            # writes dist/raidboard.plg
+python3 build.py 2026.12.24c          # writes raidboard.plg
 php tests/unit.php
-bash tests/sim/all.sh dist/raidboard.plg   # needs Docker
+bash tests/sim/all.sh raidboard.plg   # needs Docker
 ```
 
 ## License

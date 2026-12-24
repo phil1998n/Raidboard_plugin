@@ -1,3 +1,7 @@
+###2026.12.24c
+- Unraid finds updates of the plugin by itself
+- Link to the app
+
 ###2026.12.24b
 - Installs only under its own file name, so that Unraid never lists it twice and the schedule always runs. An existing second entry is removed, settings are kept
 

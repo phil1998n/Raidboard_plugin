@@ -4,7 +4,7 @@
 
 Freiwillige Ergänzung zur Android-App [Raidboard](https://github.com/phil1998n/Raidboard). Die App läuft auch ohne das Plugin.
 
-> **Testversion.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4), die vorige Testfassung auch auf einem echten Server mit 7.4.1. Raidboard nutzt die Funktionen ab Version 1.2.
+> **Erste Version.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4) und auf einem echten Server mit 7.4.1 im Einsatz. Die App nutzt die Funktionen ab Version 1.2.
 
 - **Sofortmeldungen:** gibt Unraids Benachrichtigungen Ende-zu-Ende-verschlüsselt an das Handy weiter
 - **SMART-Werte**, ohne schlafende Platten zu wecken
@@ -17,7 +17,17 @@ Freiwillige Ergänzung zur Android-App [Raidboard](https://github.com/phil1998n/
 
 Das Plugin öffnet keinen Port, hat keinen Dauerdienst und verändert keine Datei von Unraid. Mehr dazu in [SECURITY.md](SECURITY.md) (Englisch).
 
-Benötigt Unraid 7.2 oder neuer. Für Sofortmeldungen unter *Einstellungen → Benachrichtigungseinstellungen* „Agenten“ ankreuzen.
+## Installation
+
+1. In Unraid *Plugins → Plugin installieren* öffnen, diese Adresse einfügen und installieren:
+
+   ```
+   https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
+   ```
+2. Für Sofortmeldungen unter *Einstellungen → Benachrichtigungseinstellungen* „Agenten“ ankreuzen.
+3. Die App [Raidboard](https://github.com/phil1998n/Raidboard) installieren und mit dem Server verbinden. Was das Plugin dazugibt, steht in der App unter *Einstellungen → Raidboard-Plugin*.
+
+Benötigt Unraid 7.2 oder neuer. Updates findet Unraid von selbst. Drüberinstallieren behält die Einstellungen, Entfernen löscht sie.
 
 ## Lizenz
 

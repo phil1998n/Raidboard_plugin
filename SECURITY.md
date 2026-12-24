@@ -13,7 +13,7 @@ Please do not report security problems in a public issue. Use [private vulnerabi
 - Messages are encrypted for the phone. The push service sees the time, the size in steps of 256 bytes, and which phone is meant.
 - Planned actions come from a fixed list: start, stop or restart a container, restart or shut down the server. Planning needs a signed-in session. A restart or shutdown is announced ten minutes ahead, does not happen without enough time after the announcement, and does not happen during a parity check, a rebuild or a run of the mover. Every action is noted on the boot drive before it starts, so it cannot repeat itself, and written to the system log.
 - Programs are started with fixed arguments and without a shell. Names of containers are checked first.
-- No commands from outside, no downloads after the installation, no changes to files of Unraid.
+- No commands from outside, no changes to files of Unraid. The plugin itself downloads nothing. Updates come through Unraid's plugin manager from the branch `main` of this repository, and only when you or a setting of yours starts them.
 - The plugin is one readable file. Every part is checked against its SHA-256 value and with PHP before the old version is replaced.
 
 ## Known limits

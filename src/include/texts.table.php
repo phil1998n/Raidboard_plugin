@@ -7,6 +7,7 @@ declare(strict_types=1);
 return [
     'en' => [
         'phones' => 'Phones',
+        'app_link' => 'Raidboard, the app for Android',
         'phone' => 'Phone',
         'from' => 'Messages from',
         'normal' => 'Notice',
@@ -112,6 +113,7 @@ return [
     ],
     'de' => [
         'phones' => 'Handys',
+        'app_link' => 'Raidboard, die App für Android',
         'phone' => 'Handy',
         'from' => 'Meldungen ab',
         'normal' => 'Hinweis',
@@ -217,6 +219,7 @@ return [
     ],
     'es' => [
         'phones' => 'Teléfonos',
+        'app_link' => 'Raidboard, la app para Android',
         'phone' => 'Teléfono',
         'from' => 'Avisos desde',
         'normal' => 'Aviso',

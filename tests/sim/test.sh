@@ -225,6 +225,7 @@ post -d "action=plan_remove&id=$c" >/dev/null; clear_push
 echo "== pages"
 ok "own symbol" "curl -s -b $cj $url/plugins/raidboard/images/raidboard.png | file - | grep -q 'PNG image' && page | grep -q icons/raidboard.png"
 ok "tile on the dashboard" "dash | grep -q 'tile-header-main\">Raidboard'"
+ok "link to the app" "page | grep -q 'https://github.com/phil1998n/Raidboard\"'"
 ok "settings page" "page | grep -q raidboard-result"
 phone A 'Pixel <script>alert(1)</script>' >/dev/null
 ok "names cannot add code to the page" "page | grep -q 'Pixel &lt;script&gt;' && ! page | grep -q 'Pixel <script>'"
@@ -239,9 +240,15 @@ ok "all of Unraid's files missing: still a valid status file" "j '.features.smar
 sh 'rmdir /var/local/emhttp; mv /var/local/away /var/local/emhttp'
 
 echo "== update, start, remove"
-sed '/^<PLUGIN/s/version="[0-9.a-z]*"/version="2027.01.01"/' "$plg" > /tmp/new-$v.plg
-sed "/^<PLUGIN/s/version=\"[0-9.a-z]*\"/version=\"2027.01.02\"/; s/Raidboard notification agent/Raidboard notification AGENT/" "$plg" > /tmp/bad-$v.plg
-docker cp -q /tmp/new-$v.plg "$n:/tmp/plugins/raidboard.plg"
+ok "looks for updates in this repository" "sh 'plugin pluginURL /boot/config/plugins/raidboard.plg' | grep -qx 'https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg'"
+# Unraid fetches the new version from the address. For the test that is a small web server in the replica.
+own() { sed "/^<PLUGIN/{s/version=\"[0-9.a-z]*\"/version=\"$1\"/;s#pluginURL=\"[^\"]*\"#pluginURL=\"http://127.0.0.1:9999/raidboard.plg\"#}" "$plg"; }
+offer() { docker cp -q "$1" "$n:/tmp/web/raidboard.plg"; inside plugin check raidboard.plg; }
+own 2026.01.01 > /tmp/old-$v.plg; own 2027.01.01 > /tmp/new-$v.plg
+own 2027.01.02 | sed 's/Raidboard notification agent/Raidboard notification AGENT/' > /tmp/bad-$v.plg
+sh 'mkdir -p /tmp/web'; docker exec -d "$n" php -S 127.0.0.1:9999 -t /tmp/web; sleep 1
+docker cp -q /tmp/old-$v.plg "$n:/boot/config/plugins/raidboard.plg"
+ok "finds an update" "offer /tmp/new-$v.plg | grep -qx 2027.01.01"
 # as left behind by 2026.12.24a under another name, next to a plugin of someone else
 sh 'cd /boot/config/plugins; cp raidboard.plg raidboard-2026.12.24a.plg; sed "s/^<PLUGIN name=\"raidboard\"/<PLUGIN name=\"other\"/" raidboard.plg > other.plg; for p in other raidboard-2026.12.24a; do ln -sf /boot/config/plugins/$p.plg /var/log/plugins/$p.plg; done'
 ok "update" "inside plugin update raidboard.plg | grep -q 'raidboard.plg updated'"
@@ -250,7 +257,7 @@ ok "a second entry of its own is gone, other plugins stay" "[[ \$(sh 'cd /var/lo
 sh 'rm -f /boot/config/plugins/other.plg /var/log/plugins/other.plg'
 ok "the schedule is still active" "sh 'grep -q raidboard/scripts/collect /etc/cron.d/root'"
 ok "phones survive the update" "sh 'cat /boot/config/plugins/raidboard/devices.json' | jq -e 'length == 2'"
-docker cp -q /tmp/bad-$v.plg "$n:/tmp/plugins/raidboard.plg"
+offer /tmp/bad-$v.plg > /tmp/check-$v.log
 ok "manipulated file is refused and the old version stays" "! inside plugin update raidboard.plg > /tmp/bad-$v.log; grep -q 'a file is damaged' /tmp/bad-$v.log && sh 'test -f /usr/local/emhttp/plugins/raidboard/VERSION && grep -q \"notification agent\" /usr/local/emhttp/plugins/raidboard/scripts/agent.sh'"
 docker cp -q "$plg" "$n:/boot/config/plugins/raidboard.plg"
 sh 'rm -rf /usr/local/emhttp/plugins/raidboard /var/log/plugins/raidboard.plg /var/run/raidboard /var/log/raidboard* /etc/cron.d/root'

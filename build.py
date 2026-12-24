@@ -3,7 +3,8 @@
 # Copyright (C) 2026 Philipp Niebler
 """Packs src/ into one readable raidboard.plg. Same input, same output.
 
-usage: build.py VERSION [--url PLUGIN_URL]
+usage: build.py VERSION          writes raidboard.plg, which servers fetch from the branch main
+       build.py --check          fails if raidboard.plg does not match src/
 """
 import argparse
 import base64
@@ -16,11 +17,16 @@ from xml.sax.saxutils import quoteattr
 ROOT = pathlib.Path(__file__).resolve().parent
 SOURCE = ROOT / "src"
 STAGING = "/usr/local/raidboard-staging"
+PLG = ROOT / "raidboard.plg"
+# Unraid looks here for updates. What is merged into main is therefore published.
+URL = "https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
 
 args = argparse.ArgumentParser()
-args.add_argument("version")
-args.add_argument("--url", default="")
+args.add_argument("version", nargs="?", default="")
+args.add_argument("--check", action="store_true")
 args = args.parse_args()
+if args.check:
+    args.version = re.search(r'^<PLUGIN .* version="([^"]*)"', PLG.read_text("utf-8"), re.M)[1]
 if not re.fullmatch(r"\d{4}\.\d{2}\.\d{2}[a-z]?", args.version):
     raise SystemExit("version must look like 2026.12.31 or 2026.12.31a")
 
@@ -58,11 +64,10 @@ install = (ROOT / "installer/install.sh").read_text().replace("@SUMS@", "\n".joi
 prepare = f"rm -rf {STAGING}\n"
 remove = (ROOT / "installer/remove.sh").read_text()
 changes = (ROOT / "CHANGES.md").read_text().strip()
-url = f" pluginURL={quoteattr(args.url)}" if args.url else ""
 
 plg = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
-<PLUGIN name="raidboard" author="Philipp Niebler" version="{args.version}"{url}
+<PLUGIN name="raidboard" author="Philipp Niebler" version="{args.version}" pluginURL={quoteattr(URL)}
   launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
   support="https://github.com/phil1998n/Raidboard_plugin/issues">
 
@@ -86,7 +91,9 @@ plg = f"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 
 </PLUGIN>
 """
-out = ROOT / "dist"
-out.mkdir(exist_ok=True)
-(out / "raidboard.plg").write_text(plg, "utf-8")
-print(hashlib.sha256(plg.encode()).hexdigest(), "dist/raidboard.plg", len(plg))
+if args.check:
+    if PLG.read_text("utf-8") != plg:
+        raise SystemExit("raidboard.plg is not up to date, run build.py with a new version")
+else:
+    PLG.write_text(plg, "utf-8")
+print(hashlib.sha256(plg.encode()).hexdigest(), PLG.name, args.version, len(plg))

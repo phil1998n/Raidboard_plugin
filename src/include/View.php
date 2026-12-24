@@ -180,7 +180,7 @@ final class View
                     ['name' => $name, 'value' => $settings[$name] ? '0' : '1']
                 ) : '') . '</td></tr>';
         }
-        $html .= '</tbody></table>';
+        $html .= '</tbody></table><p><a href="https://github.com/phil1998n/Raidboard" target="_blank" rel="noopener noreferrer">' . t('app_link') . '</a></p>';
         $errors = [];
         foreach (['invalid', 'unknown', 'busy', 'too_many', 'storage', 'damaged', 'boot_missing', 'crypto', 'internal', 'gone', 'retry',
             'unknown_plan', 'past', 'no_zone'] as $key) {
