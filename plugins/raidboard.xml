@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Plugin>
+  <Name>Raidboard</Name>
+  <PluginURL>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg</PluginURL>
+  <PluginAuthor>Philipp Niebler</PluginAuthor>
+  <Support>https://github.com/phil1998n/Raidboard_plugin/issues</Support>
+  <Project>https://github.com/phil1998n/Raidboard_plugin</Project>
+  <Overview>Optional companion for the free Android app Raidboard. It needs version 1.2 or newer of the app. On its own, the plugin has little use.
+
+It adds to the app: Unraid's notifications as instant messages, encrypted from end to end; a history of processor, memory, temperatures and used space for up to eight weeks; planned actions that start, stop or restart containers and restart or shut down the server; SMART values without waking a sleeping disk; fans, graphics cards and ZFS pools; available plugin updates.
+
+It opens no port, runs no permanent service and changes no file of Unraid. The settings page is in English, German and Spanish.</Overview>
+  <Category>Tools:Utilities Tools:System</Category>
+  <Icon>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/docs/icon.png</Icon>
+  <Screenshot>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/docs/images/en/plans.webp</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/docs/images/en/history.webp</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/docs/images/en/hardware.webp</Screenshot>
+  <Screenshot>https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/docs/images/en/unraid.webp</Screenshot>
+  <MinVer>7.2.0</MinVer>
+  <License>GPL-3.0-only</License>
+  <Requires>The Android app Raidboard, version 1.2 or newer. It is on GitHub: phil1998n/Raidboard.</Requires>
+</Plugin>

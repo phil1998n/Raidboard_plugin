@@ -1,8 +1,21 @@
+<img src="docs/icon.png" width="96" alt="">
+
 # Raidboard-Plugin für Unraid
 
 [English](README.md) | Deutsch | [Español](README.es.md)
 
 Freiwillige Ergänzung zur Android-App [Raidboard](https://github.com/phil1998n/Raidboard). Die App läuft auch ohne das Plugin.
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-unterstützen-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/phil1998n)
+
+<p>
+<img src="docs/images/de/plans.webp" width="32%" alt="Geplante Aktionen">
+<img src="docs/images/de/history.webp" width="32%" alt="Verlauf">
+<img src="docs/images/de/hardware.webp" width="32%" alt="Lüfter, Grafikkarte und ZFS">
+</p>
+<img src="docs/images/de/unraid.webp" width="97%" alt="Einstellungsseite in Unraid">
+
+<sub>Die Bilder zeigen erfundene Daten.</sub>
 
 > **Erste Version.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4) und auf einem echten Server mit 7.4.1 im Einsatz. **Es braucht die App ab Version 1.2, und die ist noch nicht veröffentlicht.** Ältere Fassungen der App beachten das Plugin nicht.
 
@@ -28,6 +41,11 @@ Das Plugin öffnet keinen Port, hat keinen Dauerdienst und verändert keine Date
 3. Die App [Raidboard](https://github.com/phil1998n/Raidboard) ab Version 1.2 installieren und mit dem Server verbinden. Was das Plugin dazugibt, steht in der App unter *Einstellungen → Raidboard-Plugin*.
 
 Benötigt Unraid 7.2 oder neuer. Updates findet Unraid von selbst. Drüberinstallieren behält die Einstellungen, Entfernen löscht sie.
+
+## Unterstützen
+
+Plugin und App sind kostenlos und werbefrei. Wenn sie dir gefallen, kannst du mir auf **[Ko-fi](https://ko-fi.com/phil1998n)** einen Kaffee spendieren.
+Das ist freiwillig und schaltet nichts frei: Alle Funktionen sind kostenlos.
 
 ## Lizenz
 

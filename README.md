@@ -1,8 +1,21 @@
+<img src="docs/icon.png" width="96" alt="">
+
 # Raidboard plugin for Unraid
 
 English | [Deutsch](README.de.md) | [Español](README.es.md)
 
 Optional companion for the Android app [Raidboard](https://github.com/phil1998n/Raidboard). The app works without it.
+
+[![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/phil1998n)
+
+<p>
+<img src="docs/images/en/plans.webp" width="32%" alt="Planned actions">
+<img src="docs/images/en/history.webp" width="32%" alt="History">
+<img src="docs/images/en/hardware.webp" width="32%" alt="Fans, graphics card and ZFS">
+</p>
+<img src="docs/images/en/unraid.webp" width="97%" alt="Settings page in Unraid">
+
+<sub>The pictures show made-up data.</sub>
 
 > **First version.** Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. **It needs version 1.2 of the app, which is not released yet.** Older versions of the app ignore the plugin.
 
@@ -36,6 +49,11 @@ python3 build.py 2026.12.24c          # writes raidboard.plg
 php tests/unit.php
 bash tests/sim/all.sh raidboard.plg   # needs Docker
 ```
+
+## Support
+
+The plugin and the app are free and have no ads. If you like them, you can buy me a coffee on **[Ko-fi](https://ko-fi.com/phil1998n)**.
+It is voluntary and unlocks nothing: every feature is free.
 
 ## License
 
