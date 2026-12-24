@@ -28,7 +28,7 @@ query { logFile(path: "raidboard.json", lines: 1) { content } }
 | `fans[]` | `name`, `rpm`. A fan that has turned since the start stays in the list with `0` when it stops. |
 | `gpu[]` | `name`, `asleep`, and if known `load` (percent), `memoryUsed`, `memoryTotal` (bytes), `temperature`, `fanPercent`, `fanRpm`, `power` (watts). For Intel, `load` is the share of the last minutes in which the graphics unit was awake. |
 | `zfs` | `pools[]` with `name`, `state` as ZFS calls it, `size`, `used`, `free` (bytes), `fragmentation` (percent), `scan` (`type`, `state`: `running`, `paused`, `canceled`, `done`, `percent`, `errors`, `time`), `faulty` (number of devices that are not online), `errors` (`none`, `devices`, `data`). `cache` with `size`, `max`, `hitPercent`. |
-| `schedule` | `zone` (time zone of the server) and `plans[]`: `id`, `action`, `target`, `time`, `days` or `date`, `enabled`, `next` (Unix time or `null`), `skipped` (the next time is left out), `last` (`time`, `outcome`: `done`, `skipped`, `failed`, `reason`) |
+| `schedule` | `zone` (time zone of the server) and `plans[]`: `id`, `action`, `target`, `time`, `days` or `date`, `enabled`, `next` (Unix time or `null`; up to ten minutes in the past if the action is late but will still run), `skipped` (the next time is left out), `last` (`time`, `outcome`: `done`, `skipped`, `failed`, `reason`) |
 
 `time`, `last.time`, `scan.time`, `next` and `checked` are Unix seconds. `plans[].time` is the local time of the server.
 
@@ -53,8 +53,8 @@ Point `i` covers the `step` seconds from `start + i * step`. `null` means that n
 | `test` | `client` or `id`. Answers with `outcome` and `status`. |
 | `remove` | `client` or `id` |
 | `setting` | `name` (`push`, `discovery`, `history`, `schedule`), `value` (`0`, `1`) |
-| `plan_save` | `id` (16 hex digits, chosen by the app; the same `id` replaces the plan), `job` (`container_start`, `container_stop`, `container_restart`, `shutdown`, `reboot`), `target` (name of the container, otherwise empty), `time` (`HH:MM`, server time) and either `days` (`1,2` with 1 = Monday) or `date` (`YYYY-MM-DD`) |
-| `plan_skip` | `id`, `value`: `1` leaves out the next time, `0` takes that back |
+| `plan_save` | `id` (16 hex digits, chosen by the app; the same `id` replaces the plan), `job` (`container_start`, `container_stop`, `container_restart`, `shutdown`, `reboot`), `target` (name of the container, otherwise empty), `time` (`HH:MM`, server time) and either `days` (`1,2` with 1 = Monday) or `date` (`YYYY-MM-DD`). Optional `enabled` (`0`, `1`): without it a plan that is switched off stays off, except for a single one that has run. A container needs four minutes ahead, a restart or shutdown twelve |
+| `plan_skip` | `id`, `value`: `1` leaves out the next time, `0` takes that back. Optional `next`: the `next` that was on the screen. If it no longer is the next time, the answer is `past` and nothing changes |
 | `plan_enable` | `id`, `value` (`0`, `1`) |
 | `plan_remove` | `id` |
 

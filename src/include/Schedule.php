@@ -21,11 +21,12 @@ final class Schedule
     private const FILE = 'schedule.json';
     private const STATE = RUN_DIR . '/schedule.json';
     private const MAX_JOBS = 20;
-    private const ANNOUNCE = 600;   // seconds before a restart or shutdown
+    private const ANNOUNCE = 780;   // seconds before a restart or shutdown, so there is time to try again
     private const GRACE = 600;      // how late an action may still start
     private const MIN_UPTIME = 600; // the clock can be wrong right after the start
     private const LEAD = 240;       // the earliest time a new plan can mean
-    private const NOTICE = 120;     // the least time between the announcement and a restart or shutdown
+    private const LEAD_POWER = 720; // the same for a restart or shutdown, which must be announced
+    private const NOTICE = 600;     // the least time between the announcement and a restart or shutdown
     private const KEY = 'Y-m-d H:i';
     private static bool $hasFinished = false;
 
@@ -78,6 +79,12 @@ final class Schedule
     {
         $text = fn (string $key): string => is_string($input[$key] ?? null) ? $input[$key] : '';
         $id = self::checkId($text('id'));
+        $enabled = match ($text('enabled')) {
+            '' => null,
+            '1' => true,
+            '0' => false,
+            default => throw new Failure('invalid', 'enabled'),
+        };
         $job = [
             'action' => $text('job'), 'target' => $text('target'), 'time' => $text('time'),
             'days' => null, 'date' => null, 'enabled' => true, 'created' => time(), 'done' => '', 'skip' => '',
@@ -102,14 +109,18 @@ final class Schedule
         if (!self::isPower($job) && self::containerState($job['target']) === null) {
             throw new Failure('no_container');
         }
-        $old = date('Y-m-d', time() - 7 * 86400);
-        self::change(function (array $jobs) use ($id, $job, $old): array {
+        $oldest = date('Y-m-d', time() - 7 * 86400);
+        self::change(function (array $jobs) use ($id, $job, $oldest, $enabled): array {
             // Single plans stay visible for a week after their day.
-            $jobs = array_filter($jobs, fn (array $job): bool => $job['date'] === null || $job['date'] >= $old);
+            $jobs = array_filter($jobs, fn (array $job): bool => $job['date'] === null || $job['date'] >= $oldest);
             if (!isset($jobs[$id]) && count($jobs) >= self::MAX_JOBS) {
                 throw new Failure('too_many_plans');
             }
-            $job['done'] = self::settled($jobs[$id]['done'] ?? '');
+            $old = $jobs[$id] ?? null;
+            $job['done'] = self::settled($old['done'] ?? '');
+            // A single plan is switched off by running. Every other one that is off was switched off by someone and stays that way.
+            $hasRun = $old !== null && $old['date'] !== null && $old['done'] >= "{$old['date']} {$old['time']}";
+            $job['enabled'] = $enabled ?? ($old === null || $old['enabled'] || $hasRun);
             $jobs[$id] = $job;
             return $jobs;
         });
@@ -146,14 +157,28 @@ final class Schedule
         logLine("plan $id switched " . ($enabled ? 'on' : 'off'));
     }
 
-    /** Leaves out the next time only, or takes that back. */
-    public static function skip(string $id, bool $skip): void
+    /** After all plans were switched off, what was due meanwhile is over. Must run before they are switched on again. */
+    public static function resume(): void
+    {
+        self::change(fn (array $jobs): array => array_map(fn (array $job): array => ['created' => time()] + $job, $jobs));
+        self::changeState(fn (array $state): array => ['announced' => []] + $state);
+    }
+
+    /**
+     * Leaves out the next time only, or takes that back. $shown is the time that was on the screen:
+     * if that is no longer the next one, nothing happens, because another one was meant.
+     */
+    public static function skip(string $id, bool $skip, ?int $shown = null): void
     {
         self::checkId($id);
         $now = new \DateTimeImmutable('now', localZone());
-        self::change(function (array $jobs) use ($id, $skip, $now): array {
+        $state = self::state();
+        self::change(function (array $jobs) use ($id, $skip, $shown, $now, $state): array {
             self::known($jobs, $id);
-            $next = $jobs[$id]['enabled'] ? self::next($jobs[$id], $now->modify('-' . self::GRACE . ' seconds')) : null;
+            $next = self::upcoming($id, $jobs[$id], $now, $state);
+            if ($shown !== null && $next?->getTimestamp() !== $shown) {
+                throw new Failure('past');
+            }
             $jobs[$id]['skip'] = $skip && $next !== null ? $next->format(self::KEY) : '';
             return $jobs;
         });
@@ -194,12 +219,22 @@ final class Schedule
             $at = new \DateTimeImmutable("$date {$job['time']}:00", $zone);
             $key = "$date {$job['time']}";
             if ($at->format(self::KEY) === $key && $at >= $from && $key > $job['done']
-                && $at->getTimestamp() >= $job['created'] + self::LEAD
+                && $at->getTimestamp() >= $job['created'] + (self::isPower($job) ? self::LEAD_POWER : self::LEAD)
                 && ($job['days'] === null || in_array((int)$at->format('N'), $job['days'], true))) {
                 return $at;
             }
         }
         return null;
+    }
+
+    /** The time that is shown and can be left out. It may be a little in the past, as long as the action will still run. */
+    private static function upcoming(string $id, array $job, \DateTimeImmutable $now, array $state): ?\DateTimeImmutable
+    {
+        if (!$job['enabled']) {
+            return null;
+        }
+        $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
+        return $at !== null && $at <= $now && ($state['failed'][$id] ?? '') === $at->format(self::KEY) ? self::next($job, $now) : $at;
     }
 
     /** What the app shows. */
@@ -210,7 +245,7 @@ final class Schedule
         $state = self::state();
         $list = [];
         foreach (self::jobs() as $id => $job) {
-            $next = $job['enabled'] ? self::next($job, $now) : null;
+            $next = self::upcoming((string)$id, $job, $now, $state);
             $list[] = [
                 'id' => (string)$id, 'action' => $job['action'], 'target' => $job['target'], 'time' => $job['time'],
                 'days' => $job['days'], 'date' => $job['date'], 'enabled' => $job['enabled'],
@@ -228,7 +263,7 @@ final class Schedule
         } catch (Failure) {
             $state = [];
         }
-        return array_map(fn (mixed $part): array => (array)$part, array_replace(['announced' => [], 'failed' => [], 'last' => []], $state));
+        return array_map(fn (mixed $part): array => (array)$part, array_replace(['announced' => [], 'failed' => [], 'last' => [], 'power' => []], $state));
     }
 
     private static function changeState(callable $change): void
@@ -270,10 +305,14 @@ final class Schedule
             $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
             $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
             $power = array_filter($jobs, self::isPower(...));
+            if (self::isGoingDown($now())) {
+                return true;
+            }
             // Announcements first, so that nothing can hold them up. Then the containers: after a shutdown nothing else would run.
             foreach ($power as $id => $job) {
                 self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now) use ($job): void {
-                    if ($at > $now && $at->getTimestamp() - $now->getTimestamp() <= self::ANNOUNCE) {
+                    $left = $at->getTimestamp() - $now->getTimestamp();
+                    if ($left >= self::NOTICE && $left <= self::ANNOUNCE) {
                         self::announce($id, $job, $at, $now->getTimestamp());
                     }
                 });
@@ -281,13 +320,23 @@ final class Schedule
             foreach (array_diff_key($jobs, $power) + $power as $id => $job) {
                 self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
                     if ($at <= $now) {
-                        self::due($id, $at->format(self::KEY), $now->getTimestamp());
+                        self::due($id, $at->format(self::KEY), $now);
                     }
                 });
+                if (self::isGoingDown($now())) {
+                    break;
+                }
             }
             return true;
         }, false);
         return self::$hasFinished;
+    }
+
+    /** After a restart or shutdown has begun, nothing else starts. The note is in memory, so it is gone after the restart. */
+    private static function isGoingDown(\DateTimeImmutable $now): bool
+    {
+        $since = self::state()['power']['time'] ?? null;
+        return is_int($since) && abs($now->getTimestamp() - $since) < self::GRACE;
     }
 
     /** Passes the next time of a plan on to $step. After a failure this time is over, so there is one message and no late surprise. */
@@ -315,23 +364,28 @@ final class Schedule
         if ($job['skip'] === $key || (self::state()['announced'][$id]['key'] ?? '') === $key) {
             return;
         }
-        self::notify(plainT("announce_{$job['action']}", $at->format('H:i')), plainT('announce_note'));
+        $began = hrtime(true);
+        if (!self::notify(plainT("announce_{$job['action']}", $at->format('H:i')), plainT('announce_note'))) {
+            logLine("plan $id: could not be announced"); // the next minute tries again, and without success it does not run
+            return;
+        }
+        $time += intdiv(hrtime(true) - $began, 1000000000);
         self::changeState(function (array $state) use ($id, $key, $time): array {
             $state['announced'][$id] = ['key' => $key, 'time' => $time];
             return $state;
         });
     }
 
-    private static function due(string $id, string $key, int $time): void
+    private static function due(string $id, string $key, \DateTimeImmutable $now): void
     {
-        // Look again with the lock held: it may have been changed or cancelled this very second.
+        // Look again with the lock held: a container before this one may have taken minutes, and meanwhile
+        // this plan or all of them may have been changed or switched off, or off and on again.
         $job = null;
         $isSkipped = false;
-        self::change(function (array $jobs) use ($id, $key, &$job, &$isSkipped): array {
+        self::change(function (array $jobs) use ($id, $key, $now, &$job, &$isSkipped): array {
             $found = $jobs[$id] ?? null;
-            if ($found === null || !$found['enabled'] || $found['done'] >= $key || !str_ends_with($key, " {$found['time']}")
-                || ($found['date'] !== null && !str_starts_with($key, $found['date']))
-                || ($found['days'] !== null && !in_array((int)date_create($key)->format('N'), $found['days'], true))) {
+            if ($found === null || !$found['enabled'] || !settings()['schedule']
+                || self::next($found, $now->modify('-' . self::GRACE . ' seconds'))?->format(self::KEY) !== $key) {
                 return $jobs;
             }
             $job = $found;
@@ -345,7 +399,7 @@ final class Schedule
         if ($isSkipped) {
             self::finish($id, $job, 'skipped', 'cancelled');
         } elseif (self::isPower($job)) {
-            self::power($id, $job, $key, $time);
+            self::power($id, $job, $key, $now->getTimestamp());
         } else {
             self::container($id, $job);
         }
@@ -358,15 +412,23 @@ final class Schedule
             ($announced['key'] ?? '') !== $key, $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
             self::arrayIsBusy() => 'array_busy',
             self::moverRuns() => 'mover',
+            !self::isStillWanted($id, $job) => 'cancelled',
             default => null,
         };
         if ($reason !== null) {
             self::finish($id, $job, 'skipped', $reason);
             return;
         }
+        self::changeState(fn (array $state): array => ['power' => ['time' => $time]] + $state);
         self::finish($id, $job, 'done');
         // The same commands as Unraid's own buttons. They stop the array first.
         run([$job['action'] === 'reboot' ? '/sbin/reboot' : '/sbin/poweroff', '-n'], 60) ?? throw new Failure('refused');
+    }
+
+    /** The last look before something happens. Every change to a plan gives it a new time of creation. */
+    private static function isStillWanted(string $id, array $job): bool
+    {
+        return settings()['schedule'] && (self::jobs()[$id]['created'] ?? null) === $job['created'];
     }
 
     /** A parity check, a rebuild or a disk being cleared must not be cut off. */
@@ -396,6 +458,8 @@ final class Schedule
             self::finish($id, $job, 'skipped', 'not_running');
         } elseif ($verb === 'stop' && $isStopped || $verb === 'start' && $state === 'running') {
             self::finish($id, $job, 'done');
+        } elseif (!self::isStillWanted($id, $job)) {
+            self::finish($id, $job, 'skipped', 'cancelled');
         } else {
             $ok = run(['docker', $verb, '--', $container], 150) !== null;
             self::finish($id, $job, $ok ? 'done' : 'failed', $ok ? '' : 'docker');
@@ -432,9 +496,23 @@ final class Schedule
     }
 
     /** Through Unraid itself, so that the message also shows up there and in every other agent. */
-    private static function notify(string $subject, string $text): void
+    private static function notify(string $subject, string $text): bool
     {
-        run(['/usr/local/emhttp/webGui/scripts/notify', '-e', 'Raidboard', '-s', $subject, '-d', $text,
-            '-i', 'warning', '-l', '/Settings/Raidboard'], 30);
+        // The script also ends without an error if it could not store the message, so look for the new file.
+        $files = fn (): array => array_filter(glob((dynamixSetting('notify', 'path') ?: '/tmp/notifications') . '/archive/Raidboard*.notify') ?: [], filesize(...));
+        $command = ['/usr/local/emhttp/webGui/scripts/notify', '-e', 'Raidboard', '-s', $subject, '-d', $text,
+            '-i', 'warning', '-l', '/Settings/Raidboard'];
+        foreach ([0, 1100000] as $pause) {
+            usleep($pause); // Unraid drops a second message with the same event in the same second
+            $before = $files();
+            if (run($command, 30) === null) {
+                return false;
+            }
+            clearstatcache();
+            if (array_diff($files(), $before)) {
+                return true;
+            }
+        }
+        return false;
     }
 }
