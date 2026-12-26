@@ -94,10 +94,13 @@ final class View
             $zone = localZone();
             $plans = Schedule::overview()['plans'];
         } catch (Failure $e) {
-            return $html . '<p class="red-text">' . t($e->reason) . '</p>';
+            return $html . '<p class="red-text">' . t($e->reason) . '</p>' . ($e->reason === 'damaged' ? '<p>' . $button('plan_reset', 'plan_reset', []) . '</p>' : '');
         }
         if (!$plans) {
             return $html . '<p>' . t('no_plans') . '</p>';
+        }
+        if (((int)dynamixSetting('notify', 'warning') & 7) === 0) {
+            $html .= '<p class="orange-text">' . t('warnings_off') . ' <a href="/Settings/Notifications">' . t('open_notifications') . '</a></p>';
         }
         $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('action') . '</td><td>' . t('when') . '</td><td>' . t('next')
             . '</td><td>' . t('last_run') . '</td><td></td></tr></thead><tbody>';
@@ -188,7 +191,8 @@ final class View
         }
         $config = json_encode([
             'csrf' => $csrf,
-            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove')],
+            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove'),
+                'plan_reset' => plainT('confirm_plan_reset')],
             'failed' => plainT('request_failed', '%s'),
             'sent' => plainT('sent'),
             'errors' => $errors,

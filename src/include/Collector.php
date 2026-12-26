@@ -298,7 +298,7 @@ final class Collector
 
     private static function schedule(): array
     {
-        return settings()['schedule'] ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
+        return Schedule::isOn() ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
     }
 
     /** Announces the address of the web interface through the mDNS service that Unraid already runs. */

@@ -250,7 +250,12 @@ function saveSetting(string $name, bool $value): void
         if (!array_key_exists($name, $settings)) {
             throw new Failure('invalid', 'setting');
         }
-        if ($settings[$name] !== $value) {
+        try {
+            $isGood = stored('settings.json') !== null;
+        } catch (Failure $e) {
+            $isGood = $e->reason !== 'damaged'; // saving repairs the file
+        }
+        if ($settings[$name] !== $value || !$isGood) {
             $settings[$name] = $value;
             store('settings.json', $settings);
         }

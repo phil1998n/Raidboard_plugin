@@ -30,6 +30,21 @@ final class Schedule
     private const KEY = 'Y-m-d H:i';
     private static bool $hasFinished = false;
 
+    /**
+     * Planned actions run only with settings that can be read right now. Everything else may go on
+     * with the copy in memory, but here an old "on" could restart the server.
+     */
+    public static function isOn(): bool
+    {
+        return (stored('settings.json')['schedule'] ?? SWITCHES['schedule']) === true;
+    }
+
+    /** What an announcement is valid for: any change to the plan makes it another one. */
+    private static function revision(array $job): string
+    {
+        return hash('sha256', encodeJson([$job['action'], $job['target'], $job['time'], $job['days'], $job['date'], $job['created']]));
+    }
+
     /** @return array<array> plans by id */
     public static function jobs(): array
     {
@@ -126,6 +141,23 @@ final class Schedule
         });
         self::forget($id);
         logLine("plan $id saved: {$job['action']} {$job['target']} {$job['time']} " . ($job['date'] ?? 'on days ' . implode(',', $job['days'])));
+    }
+
+    /** The way out when the file cannot be read any more. Does nothing to a good one. */
+    public static function reset(): void
+    {
+        withLock('config', function (): void {
+            try {
+                self::jobs();
+            } catch (Failure $e) {
+                if ($e->reason !== 'damaged') {
+                    throw $e;
+                }
+                store(self::FILE, []);
+                logLine('damaged plans removed');
+            }
+        });
+        self::changeState(fn (array $state): array => ['announced' => [], 'failed' => [], 'last' => []] + $state);
     }
 
     public static function remove(string $id): void
@@ -295,7 +327,7 @@ final class Schedule
     {
         self::$hasFinished = false;
         $time ??= time();
-        if (!settings()['schedule'] || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
+        if (!self::isOn() || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
             return false;
         }
         $began = hrtime(true);
@@ -361,7 +393,8 @@ final class Schedule
     private static function announce(string $id, array $job, \DateTimeImmutable $at, int $time): void
     {
         $key = $at->format(self::KEY);
-        if ($job['skip'] === $key || (self::state()['announced'][$id]['key'] ?? '') === $key) {
+        $announced = self::state()['announced'][$id] ?? null;
+        if ($job['skip'] === $key || self::isAnnounced($announced, $job, $key)) {
             return;
         }
         $began = hrtime(true);
@@ -370,10 +403,15 @@ final class Schedule
             return;
         }
         $time += intdiv(hrtime(true) - $began, 1000000000);
-        self::changeState(function (array $state) use ($id, $key, $time): array {
-            $state['announced'][$id] = ['key' => $key, 'time' => $time];
+        self::changeState(function (array $state) use ($id, $job, $key, $time): array {
+            $state['announced'][$id] = ['key' => $key, 'time' => $time, 'plan' => self::revision($job)];
             return $state;
         });
+    }
+
+    private static function isAnnounced(?array $announced, array $job, string $key): bool
+    {
+        return ($announced['key'] ?? '') === $key && ($announced['plan'] ?? '') === self::revision($job);
     }
 
     private static function due(string $id, string $key, \DateTimeImmutable $now): void
@@ -384,7 +422,7 @@ final class Schedule
         $isSkipped = false;
         self::change(function (array $jobs) use ($id, $key, $now, &$job, &$isSkipped): array {
             $found = $jobs[$id] ?? null;
-            if ($found === null || !$found['enabled'] || !settings()['schedule']
+            if ($found === null || !$found['enabled'] || !self::isOn()
                 || self::next($found, $now->modify('-' . self::GRACE . ' seconds'))?->format(self::KEY) !== $key) {
                 return $jobs;
             }
@@ -408,9 +446,10 @@ final class Schedule
     private static function power(string $id, array $job, string $key, int $time): void
     {
         $announced = self::state()['announced'][$id] ?? null;
+        $array = self::arrayProblem();
         $reason = match (true) {
-            ($announced['key'] ?? '') !== $key, $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
-            self::arrayIsBusy() => 'array_busy',
+            !self::isAnnounced($announced, $job, $key), $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
+            $array !== null => $array,
             self::moverRuns() => 'mover',
             !self::isStillWanted($id, $job) => 'cancelled',
             default => null,
@@ -428,16 +467,30 @@ final class Schedule
     /** The last look before something happens. Every change to a plan gives it a new time of creation. */
     private static function isStillWanted(string $id, array $job): bool
     {
-        return settings()['schedule'] && (self::jobs()[$id]['created'] ?? null) === $job['created'];
+        $now = self::jobs()[$id] ?? null;
+        return self::isOn() && $now !== null && self::revision($now) === self::revision($job);
     }
 
     /** A parity check, a rebuild or a disk being cleared must not be cut off. */
-    private static function arrayIsBusy(): bool
+    private static function arrayProblem(): ?string
     {
         $var = readIni(EMHTTP_STATE . '/var.ini');
-        // If Unraid's own values are missing, better do nothing.
-        return !isset($var['fsState']) || (float)($var['mdResyncPos'] ?? 0) > 0
-            || !in_array($var['fsState'], ['Started', 'Stopped'], true);
+        // Servers can have pools only. If Unraid says so itself, there is no array that could be busy.
+        $default = ($var['SYS_ARRAY_SLOTS'] ?? '') === '0' ? '0' : '';
+        $number = function (string $key) use ($var, $default): ?int {
+            $value = (string)($var[$key] ?? '');
+            $value = $value === '' ? $default : $value;
+            return ctype_digit($value) ? (int)$value : null;
+        };
+        // mdResync is above zero while something runs, mdResyncPos also while it is paused.
+        $running = $number('mdResync');
+        $position = $number('mdResyncPos');
+        return match (true) {
+            // If one of Unraid's own values is missing or makes no sense, better do nothing.
+            ($var['fsState'] ?? '') === '', $running === null, $position === null => 'array_unknown',
+            $running > 0, $position > 0, !in_array($var['fsState'], ['Started', 'Stopped'], true) => 'array_busy',
+            default => null,
+        };
     }
 
     private static function moverRuns(): bool
