@@ -38,6 +38,7 @@ Das Plugin öffnet keinen Port, hat keinen Dauerdienst und verändert keine Date
    https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
    ```
 2. Für Sofortmeldungen unter *Einstellungen → Benachrichtigungseinstellungen* „Agenten“ ankreuzen.
+   Warnungen dort eingeschaltet lassen, denn Neustart und Herunterfahren werden als Warnung angekündigt.
 3. Die App [Raidboard](https://github.com/phil1998n/Raidboard) ab Version 1.2 installieren und mit dem Server verbinden. Was das Plugin dazugibt, steht in der App unter *Einstellungen → Raidboard-Plugin*.
 
 Benötigt Unraid 7.2 oder neuer. Updates findet Unraid von selbst. Drüberinstallieren behält die Einstellungen, Entfernen löscht sie.

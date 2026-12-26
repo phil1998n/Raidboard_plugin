@@ -94,6 +94,7 @@ final class Push
             'p256dh' => $text('p256dh'),
             'auth' => $text('auth'),
             'added' => time(),
+            'rev' => bin2hex(random_bytes(8)), // new with every registration, even with the same address
             'gone' => false,
         ];
         self::ensureKey();
@@ -150,12 +151,17 @@ final class Push
 
     /**
      * The push service has signed the phone off. Counts even if the boot drive
-     * could not store it, but only for the address that was signed off, not for a newer one.
+     * could not store it, but only for the registration it was said about, not for a newer one.
      */
     public static function isGone(array $device, ?array $result): bool
     {
         return !empty($device['gone']) || (($result['outcome'] ?? '') === 'gone'
-            && ($result['address'] ?? '') === hash('sha256', $device['endpoint']));
+            && ($result['address'] ?? '') === self::registration($device));
+    }
+
+    private static function registration(array $device): string
+    {
+        return hash('sha256', $device['endpoint'] . ($device['rev'] ?? ''));
     }
 
     private static function wants(array $device, string $level, ?array $result): bool
@@ -349,14 +355,14 @@ final class Push
             logLine("message to $id failed: " . $e->getMessage());
         }
         self::saveResults([$id => [
-            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => hash('sha256', $device['endpoint']),
+            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => self::registration($device),
         ]]);
         if ($outcome === 'gone') {
             logLine("phone $id no longer accepts messages");
             try {
                 self::changeDevices(function (array $devices) use ($id, $device): array {
                     // Leave it alone if the phone registered again in the meantime.
-                    if (($devices[$id]['endpoint'] ?? null) === $device['endpoint']) {
+                    if (isset($devices[$id]) && self::registration($devices[$id]) === self::registration($device)) {
                         $devices[$id]['gone'] = true;
                     }
                     return $devices;

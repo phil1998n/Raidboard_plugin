@@ -38,6 +38,7 @@ No abre ningún puerto, no ejecuta ningún servicio permanente y no modifica nin
    https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
    ```
 2. Para los mensajes instantáneos, marca «Agentes» en los ajustes de notificaciones de Unraid.
+   Deja activadas allí las advertencias, porque un reinicio o apagado se anuncia como advertencia.
 3. Instala la app [Raidboard](https://github.com/phil1998n/Raidboard), versión 1.2 o posterior, y conéctala con tu servidor. Todo lo que añade el plugin está en la app, en *Ajustes → Plugin Raidboard*.
 
 Requiere Unraid 7.2 o posterior. Unraid encuentra las actualizaciones por sí mismo. Instalar encima de una versión anterior conserva los ajustes, quitar el plugin los borra.

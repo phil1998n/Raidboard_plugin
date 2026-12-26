@@ -57,6 +57,7 @@ Point `i` covers the `step` seconds from `start + i * step`. `null` means that n
 | `plan_skip` | `id`, `value`: `1` leaves out the next time, `0` takes that back. Optional `next`: the `next` that was on the screen. If it no longer is the next time, the answer is `past` and nothing changes |
 | `plan_enable` | `id`, `value` (`0`, `1`) |
 | `plan_remove` | `id` |
+| `plan_reset` | Removes all plans if their file is damaged. Does nothing otherwise |
 
 Answer: `{"ok":true}` or `{"ok":false,"error":"invalid|unknown|too_many|busy|storage|boot_missing|damaged|crypto|internal|token|method|past|no_container|unknown_plan|too_many_plans|no_zone"}`. A redirect to `/login` means that the session has ended.
 

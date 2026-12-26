@@ -51,6 +51,9 @@ try {
         case 'plan_save':
             Schedule::save($_POST);
             break;
+        case 'plan_reset':
+            Schedule::reset();
+            break;
         case 'plan_remove':
             Schedule::remove($field('id'));
             break;

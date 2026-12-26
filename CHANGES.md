@@ -1,3 +1,10 @@
+###2026.12.26
+- Restart and shutdown: stricter checks of the array, and an announcement only counts for the plan exactly as it was announced
+- If the settings cannot be read, no planned action runs. Saving a setting repairs the file
+- Damaged plans can be removed on the settings page
+- The settings page says when nobody can see an announcement, because warnings are switched off in Unraid
+- A phone that connects again while a message is on its way stays connected
+
 ###2026.12.24d
 - Planned actions: switching them off also counts for an action that is waiting for another one to end
 - A restart or shutdown only happens at least ten minutes after an announcement that has worked. If the message fails, it is tried again

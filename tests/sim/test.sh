@@ -111,6 +111,12 @@ clear_push; phone B Tablet normal >/dev/null
 notify "-e E -s N4 -d D -i warning"; sleep 1.5; post -d 'action=remove&client=B-client-0123456789' >/dev/null; sleep 5
 ok "a phone removed during the delivery gets nothing" "[[ \$(sh 'ls /tmp/push/*.json | wc -l') == 1 ]]"
 sh 'rm /tmp/push/status-*'; clear_push
+clear_push; phone A Pixel normal >/dev/null; sh 'echo 4 > /tmp/push/status-A-delay; echo 410 > /tmp/push/status-A'
+notify "-e E -s N5 -d D -i warning"; sleep 1.5; phone A Pixel normal >/dev/null; sleep 5; collect
+ok "a late answer about an earlier registration does not count" "j '[.push.devices[] | select(.state == \"gone\")] | length == 0' && ! sh 'grep -q \"gone.:true\" /boot/config/plugins/raidboard/devices.json'"
+sh 'rm /tmp/push/status-*'; clear_push; notify "-e E -s N6 -d D -i warning"; sleep 2
+ok "and the phone gets the next message" "inside php /sim/phone.php read | grep -q '^A'"
+clear_push
 ok "no address in the status file, not even as hash" "! status | grep -q address"
 phone B Tablet alert >/dev/null
 
@@ -220,14 +226,38 @@ ok "not if it cannot be noted on the boot drive" "! sh 'ls /tmp/power.log'"
 ok "and only one message about it" "[[ \$(inside php /sim/phone.php read | grep -c '^A') == 1 ]]"
 again() { post -d "action=plan_remove&id=$c" >/dev/null; plan $c reboot '' "$(in_min 15)" "$every" >/dev/null; tick 3; }
 again; sh 'cd /boot/config/plugins/raidboard; cp settings.json /tmp/settings; echo junk > settings.json; rm -f /var/run/raidboard/copy-settings.json'; tick 17; collect
-ok "damaged settings: nothing runs" "! sh 'ls /tmp/power.log' && j '.features.schedule.state == \"off\" and .features.push.state == \"off\"'"
-sh 'cp /tmp/settings /boot/config/plugins/raidboard/settings.json'; again
+ok "damaged settings: nothing runs" "! sh 'ls /tmp/power.log' && j '.features.schedule.reason == \"damaged\" and .features.push.state == \"off\"'"
+sh 'cp /tmp/settings /boot/config/plugins/raidboard/settings.json'; again; collect
+sh 'echo junk > /boot/config/plugins/raidboard/settings.json'; tick 17; collect
+ok "not with the copy in memory either" "! sh 'ls /tmp/power.log' && j '.features.schedule.reason == \"damaged\" and .features.push.state == \"ok\"'"
+ok "saving a setting repairs the file" "post -d 'action=setting&name=schedule&value=1' | jq -e .ok && j '.features.schedule.state == \"ok\"' && sh 'cat /boot/config/plugins/raidboard/settings.json' | jq -e '.push and .schedule'"
+clean; sh 'cp /tmp/settings /boot/config/plugins/raidboard/settings.json'; again
 ok "switched off: nothing runs" "post -d 'action=setting&name=schedule&value=0' | jq -e .ok; tick 17; ! sh 'ls /tmp/power.log'"
 post -d 'action=setting&name=schedule&value=1' >/dev/null; again
 ok "damaged plans run nothing" "sh 'cp /boot/config/plugins/raidboard/schedule.json /tmp/s; sed -i s/reboot/format/ /boot/config/plugins/raidboard/schedule.json'; tick 17; collect; ! sh 'ls /tmp/power.log' && j '.features.schedule.reason == \"damaged\" and .features.push.state == \"ok\"'"
+ok "the settings page offers a way out" "page | grep -q plan_reset && post -d action=plan_reset | jq -e .ok && j '.schedule.plans == []' && ! page | grep -q 'data-action=\"plan_reset'"
 sh 'cp /tmp/s /boot/config/plugins/raidboard/schedule.json'; collect
+ok "which leaves good plans alone" "post -d action=plan_reset | jq -e .ok && j '.schedule.plans | length == 1'"
+post -d "action=plan_remove&id=$c" >/dev/null; clean; sleep 2; clear_push
+var=/var/local/emhttp/var.ini; sh "cp $var /tmp/var"
+array() { clean; again; clean_power; sh "sed -i '$1' $var"; tick 17; collect; sh "cat /tmp/var > $var"; }
+clean_power() { sh 'rm -f /tmp/power.log'; }
+array '/^mdResyncPos=/d'; ok "not if the position of a check is missing" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_unknown\"'"
+array 's/^mdResyncPos=.*/mdResyncPos=\"\"/'; ok "or empty" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_unknown\"'"
+array '/^mdResync=/d'; ok "or it is unknown whether one runs" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_unknown\"'"
+array 's/^mdResync=.*/mdResync=\"438960096\"/'; ok "not when a check has only just begun" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_busy\"'"
+array 's/^mdResyncPos=.*/mdResyncPos=\"x\"/;s/^SYS_ARRAY_SLOTS=.*/SYS_ARRAY_SLOTS=\"0\"/'; ok "nor on a server with pools only if it makes no sense" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"array_unknown\"'"
+array '/^mdResync/d;s/^SYS_ARRAY_SLOTS=.*/SYS_ARRAY_SLOTS=\"0\"/'; ok "without an array no word about one is needed" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/reboot -n' ]]"
+array 's/^nothing//'; ok "otherwise it restarts" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/reboot -n' ]]"
 post -d "action=plan_remove&id=$c" >/dev/null; clean; sleep 2; clear_push
 script=/usr/local/emhttp/webGui/scripts/notify
+sh "cp -p $script /tmp/notify; printf '#!/bin/bash\nsleep 4\nexec /tmp/notify \"\$@\"\n' > $script"
+at=$(in_min 16); plan $c reboot '' "$at" "$every" >/dev/null; tick 3 & sleep 2; plan $c shutdown '' "$at" "$every" >/dev/null; wait $!; sh "cat /tmp/notify > $script"; tick 17; collect
+ok "changed during the announcement: the old one does not count" "! sh 'ls /tmp/power.log' && j '.schedule.plans[0].last.reason == \"not_announced\"'"
+post -d "action=plan_remove&id=$c" >/dev/null; clean; sh "printf '#!/bin/bash\nsleep 4\nexec /tmp/notify \"\$@\"\n' > $script"
+at=$(in_min 16); plan $c reboot '' "$at" "$every" >/dev/null; tick 3 & sleep 2; plan $c shutdown '' "$at" "$every" >/dev/null; wait $!; sh "cat /tmp/notify > $script"; tick 4; tick 17
+ok "it is announced anew and then carried out" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/poweroff -n' ]]"
+post -d "action=plan_remove&id=$c" >/dev/null; clean; sleep 2; clear_push
 plan $c reboot '' "$(in_min 15)" "$every" >/dev/null
 sh "cp -p $script /tmp/notify; printf '#!/bin/bash\nexit 1\n' > $script"; tick 3
 ok "a message that failed is no announcement" "! sh 'grep -q announced.*$c /var/run/raidboard/schedule.json'"
@@ -282,6 +312,10 @@ ok "a late action is shown as the next one" "j '.schedule.plans[1].next == $next
 post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$b" >/dev/null; clean; sh 'echo exited > /tmp/docker/db'
 ok "too short for an announcement: refused" "plan $c reboot '' \$(in_min 10) date=\$(sh 'date -d \"+10 minutes\" +%F') | grep -q past"
 plan $c reboot '' "$(in_min 15)" "$every" >/dev/null
+sh 'cp /boot/config/plugins/dynamix/dynamix.cfg /tmp/cfg; sed -i "s/^warning=.*/warning=\"0\"/" /boot/config/plugins/dynamix/dynamix.cfg'
+ok "says so when nobody sees the announcement" "page | grep -q 'nobody sees the announcement'"
+sh 'cp /tmp/cfg /boot/config/plugins/dynamix/dynamix.cfg'
+ok "and only then" "! page | grep -q 'nobody sees the announcement'"
 ok "plans on the settings page" "page | grep -q 'plan_skip'"
 post -d "action=plan_remove&id=$c" >/dev/null; clear_push
 

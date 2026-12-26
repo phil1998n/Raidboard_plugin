@@ -1,10 +1,17 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
-<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.24d" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
+<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.26" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
   launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
   support="https://github.com/phil1998n/Raidboard_plugin/issues">
 
 <CHANGES><![CDATA[
+###2026.12.26
+- Restart and shutdown: stricter checks of the array, and an announcement only counts for the plan exactly as it was announced
+- If the settings cannot be read, no planned action runs. Saving a setting repairs the file
+- Damaged plans can be removed on the settings page
+- The settings page says when nobody can see an announcement, because warnings are switched off in Unraid
+- A phone that connects again while a message is on its way stays connected
+
 ###2026.12.24d
 - Planned actions: switching them off also counts for an action that is waiting for another one to end
 - A restart or shutdown only happens at least ten minutes after an announcement that has worked. If the message fails, it is tried again
@@ -763,9 +770,9 @@ try {
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/VERSION" Mode="0644">
 <INLINE><![CDATA[
-2026.12.24d
+2026.12.26
 ]]></INLINE>
-<SHA256>a316f0978ca096061c2b7e64658389666790c47c6b16303b9e08b545dba1ec88</SHA256>
+<SHA256>7d8dad83dee7b0b10be8df1e4b8201ca02f121eb845f84a0cd3100e9b1f6ba1b</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/event/stopping_svcs" Mode="0644">
 <INLINE><![CDATA[
@@ -1078,7 +1085,7 @@ final class Collector
 
     private static function schedule(): array
     {
-        return settings()['schedule'] ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
+        return Schedule::isOn() ? [['state' => 'ok'], Schedule::overview()] : [['state' => 'off'], null];
     }
 
     /** Announces the address of the web interface through the mDNS service that Unraid already runs. */
@@ -1113,7 +1120,7 @@ final class Collector
     }
 }
 ]]></INLINE>
-<SHA256>7f0a6f9587bc7f6972fe36b7282ce6c490da5cddffbb560321f9b4742ddcafb7</SHA256>
+<SHA256>3c791b15a568b3b26e230a2590e670fe871bf8c60ebc1c90cb6a83b6bec1f610</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/Common.php" Mode="0644">
 <INLINE><![CDATA[
@@ -1369,7 +1376,12 @@ function saveSetting(string $name, bool $value): void
         if (!array_key_exists($name, $settings)) {
             throw new Failure('invalid', 'setting');
         }
-        if ($settings[$name] !== $value) {
+        try {
+            $isGood = stored('settings.json') !== null;
+        } catch (Failure $e) {
+            $isGood = $e->reason !== 'damaged'; // saving repairs the file
+        }
+        if ($settings[$name] !== $value || !$isGood) {
             $settings[$name] = $value;
             store('settings.json', $settings);
         }
@@ -1463,7 +1475,7 @@ function startScript(string $name): void
         . ' </dev/null >/dev/null 2>&1 &');
 }
 ]]></INLINE>
-<SHA256>de13ba7d0395bf486e48794069b5ed8f75e956f37becade6acc66e64982581d5</SHA256>
+<SHA256>1a47c7b73c5fdbf7eeccab5e9306622ee6a7fe040a4f799b8d1a1e9de5d3b09e</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/History.php" Mode="0644">
 <INLINE><![CDATA[
@@ -1795,6 +1807,7 @@ final class Push
             'p256dh' => $text('p256dh'),
             'auth' => $text('auth'),
             'added' => time(),
+            'rev' => bin2hex(random_bytes(8)), // new with every registration, even with the same address
             'gone' => false,
         ];
         self::ensureKey();
@@ -1851,12 +1864,17 @@ final class Push
 
     /**
      * The push service has signed the phone off. Counts even if the boot drive
-     * could not store it, but only for the address that was signed off, not for a newer one.
+     * could not store it, but only for the registration it was said about, not for a newer one.
      */
     public static function isGone(array $device, ?array $result): bool
     {
         return !empty($device['gone']) || (($result['outcome'] ?? '') === 'gone'
-            && ($result['address'] ?? '') === hash('sha256', $device['endpoint']));
+            && ($result['address'] ?? '') === self::registration($device));
+    }
+
+    private static function registration(array $device): string
+    {
+        return hash('sha256', $device['endpoint'] . ($device['rev'] ?? ''));
     }
 
     private static function wants(array $device, string $level, ?array $result): bool
@@ -2050,14 +2068,14 @@ final class Push
             logLine("message to $id failed: " . $e->getMessage());
         }
         self::saveResults([$id => [
-            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => hash('sha256', $device['endpoint']),
+            'time' => time(), 'outcome' => $outcome, 'status' => $status, 'address' => self::registration($device),
         ]]);
         if ($outcome === 'gone') {
             logLine("phone $id no longer accepts messages");
             try {
                 self::changeDevices(function (array $devices) use ($id, $device): array {
                     // Leave it alone if the phone registered again in the meantime.
-                    if (($devices[$id]['endpoint'] ?? null) === $device['endpoint']) {
+                    if (isset($devices[$id]) && self::registration($devices[$id]) === self::registration($device)) {
                         $devices[$id]['gone'] = true;
                     }
                     return $devices;
@@ -2083,7 +2101,7 @@ final class Push
     }
 }
 ]]></INLINE>
-<SHA256>0bd890f020b996f62c0ac5848307ead9efb7670c5e9389ba511b3474a8b5058c</SHA256>
+<SHA256>a027e244127f54c7b24d92b6d3b29cf23ecdc6fae0af8e41d6bbc4e1d4667663</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/Schedule.php" Mode="0644">
 <INLINE><![CDATA[
@@ -2118,6 +2136,21 @@ final class Schedule
     private const NOTICE = 600;     // the least time between the announcement and a restart or shutdown
     private const KEY = 'Y-m-d H:i';
     private static bool $hasFinished = false;
+
+    /**
+     * Planned actions run only with settings that can be read right now. Everything else may go on
+     * with the copy in memory, but here an old "on" could restart the server.
+     */
+    public static function isOn(): bool
+    {
+        return (stored('settings.json')['schedule'] ?? SWITCHES['schedule']) === true;
+    }
+
+    /** What an announcement is valid for: any change to the plan makes it another one. */
+    private static function revision(array $job): string
+    {
+        return hash('sha256', encodeJson([$job['action'], $job['target'], $job['time'], $job['days'], $job['date'], $job['created']]));
+    }
 
     /** @return array<array> plans by id */
     public static function jobs(): array
@@ -2215,6 +2248,23 @@ final class Schedule
         });
         self::forget($id);
         logLine("plan $id saved: {$job['action']} {$job['target']} {$job['time']} " . ($job['date'] ?? 'on days ' . implode(',', $job['days'])));
+    }
+
+    /** The way out when the file cannot be read any more. Does nothing to a good one. */
+    public static function reset(): void
+    {
+        withLock('config', function (): void {
+            try {
+                self::jobs();
+            } catch (Failure $e) {
+                if ($e->reason !== 'damaged') {
+                    throw $e;
+                }
+                store(self::FILE, []);
+                logLine('damaged plans removed');
+            }
+        });
+        self::changeState(fn (array $state): array => ['announced' => [], 'failed' => [], 'last' => []] + $state);
     }
 
     public static function remove(string $id): void
@@ -2384,7 +2434,7 @@ final class Schedule
     {
         self::$hasFinished = false;
         $time ??= time();
-        if (!settings()['schedule'] || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
+        if (!self::isOn() || ($uptime ?? self::uptime()) < self::MIN_UPTIME) {
             return false;
         }
         $began = hrtime(true);
@@ -2450,7 +2500,8 @@ final class Schedule
     private static function announce(string $id, array $job, \DateTimeImmutable $at, int $time): void
     {
         $key = $at->format(self::KEY);
-        if ($job['skip'] === $key || (self::state()['announced'][$id]['key'] ?? '') === $key) {
+        $announced = self::state()['announced'][$id] ?? null;
+        if ($job['skip'] === $key || self::isAnnounced($announced, $job, $key)) {
             return;
         }
         $began = hrtime(true);
@@ -2459,10 +2510,15 @@ final class Schedule
             return;
         }
         $time += intdiv(hrtime(true) - $began, 1000000000);
-        self::changeState(function (array $state) use ($id, $key, $time): array {
-            $state['announced'][$id] = ['key' => $key, 'time' => $time];
+        self::changeState(function (array $state) use ($id, $job, $key, $time): array {
+            $state['announced'][$id] = ['key' => $key, 'time' => $time, 'plan' => self::revision($job)];
             return $state;
         });
+    }
+
+    private static function isAnnounced(?array $announced, array $job, string $key): bool
+    {
+        return ($announced['key'] ?? '') === $key && ($announced['plan'] ?? '') === self::revision($job);
     }
 
     private static function due(string $id, string $key, \DateTimeImmutable $now): void
@@ -2473,7 +2529,7 @@ final class Schedule
         $isSkipped = false;
         self::change(function (array $jobs) use ($id, $key, $now, &$job, &$isSkipped): array {
             $found = $jobs[$id] ?? null;
-            if ($found === null || !$found['enabled'] || !settings()['schedule']
+            if ($found === null || !$found['enabled'] || !self::isOn()
                 || self::next($found, $now->modify('-' . self::GRACE . ' seconds'))?->format(self::KEY) !== $key) {
                 return $jobs;
             }
@@ -2497,9 +2553,10 @@ final class Schedule
     private static function power(string $id, array $job, string $key, int $time): void
     {
         $announced = self::state()['announced'][$id] ?? null;
+        $array = self::arrayProblem();
         $reason = match (true) {
-            ($announced['key'] ?? '') !== $key, $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
-            self::arrayIsBusy() => 'array_busy',
+            !self::isAnnounced($announced, $job, $key), $time - ($announced['time'] ?? $time) < self::NOTICE => 'not_announced',
+            $array !== null => $array,
             self::moverRuns() => 'mover',
             !self::isStillWanted($id, $job) => 'cancelled',
             default => null,
@@ -2517,16 +2574,30 @@ final class Schedule
     /** The last look before something happens. Every change to a plan gives it a new time of creation. */
     private static function isStillWanted(string $id, array $job): bool
     {
-        return settings()['schedule'] && (self::jobs()[$id]['created'] ?? null) === $job['created'];
+        $now = self::jobs()[$id] ?? null;
+        return self::isOn() && $now !== null && self::revision($now) === self::revision($job);
     }
 
     /** A parity check, a rebuild or a disk being cleared must not be cut off. */
-    private static function arrayIsBusy(): bool
+    private static function arrayProblem(): ?string
     {
         $var = readIni(EMHTTP_STATE . '/var.ini');
-        // If Unraid's own values are missing, better do nothing.
-        return !isset($var['fsState']) || (float)($var['mdResyncPos'] ?? 0) > 0
-            || !in_array($var['fsState'], ['Started', 'Stopped'], true);
+        // Servers can have pools only. If Unraid says so itself, there is no array that could be busy.
+        $default = ($var['SYS_ARRAY_SLOTS'] ?? '') === '0' ? '0' : '';
+        $number = function (string $key) use ($var, $default): ?int {
+            $value = (string)($var[$key] ?? '');
+            $value = $value === '' ? $default : $value;
+            return ctype_digit($value) ? (int)$value : null;
+        };
+        // mdResync is above zero while something runs, mdResyncPos also while it is paused.
+        $running = $number('mdResync');
+        $position = $number('mdResyncPos');
+        return match (true) {
+            // If one of Unraid's own values is missing or makes no sense, better do nothing.
+            ($var['fsState'] ?? '') === '', $running === null, $position === null => 'array_unknown',
+            $running > 0, $position > 0, !in_array($var['fsState'], ['Started', 'Stopped'], true) => 'array_busy',
+            default => null,
+        };
     }
 
     private static function moverRuns(): bool
@@ -2606,7 +2677,7 @@ final class Schedule
     }
 }
 ]]></INLINE>
-<SHA256>4e7ec295ec7ba713cd00ee0a67df1b90a4c253802bfd18f992d15f8313fad50f</SHA256>
+<SHA256>876b0be511e7e519c0af77d54a537f5ec5ebfbbcba7bdb4c88be53b9e7d028b0</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/Sensors.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3069,10 +3140,13 @@ final class View
             $zone = localZone();
             $plans = Schedule::overview()['plans'];
         } catch (Failure $e) {
-            return $html . '<p class="red-text">' . t($e->reason) . '</p>';
+            return $html . '<p class="red-text">' . t($e->reason) . '</p>' . ($e->reason === 'damaged' ? '<p>' . $button('plan_reset', 'plan_reset', []) . '</p>' : '');
         }
         if (!$plans) {
             return $html . '<p>' . t('no_plans') . '</p>';
+        }
+        if (((int)dynamixSetting('notify', 'warning') & 7) === 0) {
+            $html .= '<p class="orange-text">' . t('warnings_off') . ' <a href="/Settings/Notifications">' . t('open_notifications') . '</a></p>';
         }
         $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('action') . '</td><td>' . t('when') . '</td><td>' . t('next')
             . '</td><td>' . t('last_run') . '</td><td></td></tr></thead><tbody>';
@@ -3163,7 +3237,8 @@ final class View
         }
         $config = json_encode([
             'csrf' => $csrf,
-            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove')],
+            'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove'),
+                'plan_reset' => plainT('confirm_plan_reset')],
             'failed' => plainT('request_failed', '%s'),
             'sent' => plainT('sent'),
             'errors' => $errors,
@@ -3197,7 +3272,7 @@ final class View
     }
 }
 ]]></INLINE>
-<SHA256>4447fdf29917b879db47d1b41cf1ada3064a2375d54b48731b6af3525aace889</SHA256>
+<SHA256>68450c4b8ad6a1fc92b9281d7a89057baed7e71076696a6dad599155c41bce1e</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/WebPush.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3445,6 +3520,9 @@ try {
         case 'plan_save':
             Schedule::save($_POST);
             break;
+        case 'plan_reset':
+            Schedule::reset();
+            break;
         case 'plan_remove':
             Schedule::remove($field('id'));
             break;
@@ -3483,7 +3561,7 @@ try {
     $answer(500, ['ok' => false, 'error' => 'internal']);
 }
 ]]></INLINE>
-<SHA256>cfc76a6780c5c3966e5b63388f6db3abe08e0e10e420671787e9eb18140c8b68</SHA256>
+<SHA256>b22a8dd4fca3f9fee1b0eac5b20973b0f2ecdddb94648fdffa12131e8a06fd05</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/texts.table.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3591,6 +3669,10 @@ return [
         'plan_skipped' => 'left out',
         'cancelled' => 'cancelled',
         'not_announced' => 'It could not be announced in time.',
+        'array_unknown' => 'Unraid did not say whether the array is busy.',
+        'plan_reset' => 'Remove all plans',
+        'confirm_plan_reset' => 'Remove all plans, so that new ones can be made?',
+        'warnings_off' => 'Warnings are switched off in Unraid, so nobody sees the announcement of a restart or shutdown.',
         'array_busy' => 'A parity check or another operation on the array is running.',
         'mover' => 'The mover is running.',
         'refused' => 'Unraid did not accept the command.',
@@ -3697,6 +3779,10 @@ return [
         'plan_skipped' => 'ausgelassen',
         'cancelled' => 'abgebrochen',
         'not_announced' => 'Die Ankündigung war nicht rechtzeitig möglich.',
+        'array_unknown' => 'Unraid hat nicht gemeldet, ob das Array beschäftigt ist.',
+        'plan_reset' => 'Alle Pläne entfernen',
+        'confirm_plan_reset' => 'Alle Pläne entfernen, damit neue angelegt werden können?',
+        'warnings_off' => 'Warnungen sind in Unraid abgeschaltet. Die Ankündigung von Neustart und Herunterfahren sieht deshalb niemand.',
         'array_busy' => 'Eine Paritätsprüfung oder ein anderer Vorgang am Array läuft noch.',
         'mover' => 'Der Mover läuft noch.',
         'refused' => 'Unraid hat den Befehl nicht angenommen.',
@@ -3803,6 +3889,10 @@ return [
         'plan_skipped' => 'omitida',
         'cancelled' => 'cancelada',
         'not_announced' => 'No se pudo avisar a tiempo.',
+        'array_unknown' => 'Unraid no ha indicado si el array está ocupado.',
+        'plan_reset' => 'Quitar todas las acciones',
+        'confirm_plan_reset' => '¿Quitar todas las acciones para poder crear otras nuevas?',
+        'warnings_off' => 'Las advertencias están desactivadas en Unraid, así que nadie ve el aviso de un reinicio o apagado.',
         'array_busy' => 'Hay una comprobación de paridad u otra operación del array en curso.',
         'mover' => 'El mover está en marcha.',
         'refused' => 'Unraid no aceptó la orden.',
@@ -3814,7 +3904,7 @@ return [
     ],
 ];
 ]]></INLINE>
-<SHA256>41d0d046909d3130cd21268402709309f39c7de8996545287482ef55993295a8</SHA256>
+<SHA256>c6a6814b39fe292ac59316fec23032ba59a34717977cc653561d396caeed6990</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/raidboard.cron" Mode="0644">
 <INLINE><![CDATA[
@@ -4066,19 +4156,19 @@ sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
 8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209  README.md
 a0a3343142ac2bccb2520df7c3d477f3f4148691084f53b309daaa6c87cdd5cd  Raidboard.page
 e100e035d5c45da03c78177ac63c2804809fe0e691c87baad53664549b9ceea0  RaidboardTile.page
-a316f0978ca096061c2b7e64658389666790c47c6b16303b9e08b545dba1ec88  VERSION
+7d8dad83dee7b0b10be8df1e4b8201ca02f121eb845f84a0cd3100e9b1f6ba1b  VERSION
 95e658eb2c590c06eb65ebaada93b4999dc522687df731fde4dc011842ea0e71  event/stopping_svcs
-7f0a6f9587bc7f6972fe36b7282ce6c490da5cddffbb560321f9b4742ddcafb7  include/Collector.php
-de13ba7d0395bf486e48794069b5ed8f75e956f37becade6acc66e64982581d5  include/Common.php
+3c791b15a568b3b26e230a2590e670fe871bf8c60ebc1c90cb6a83b6bec1f610  include/Collector.php
+1a47c7b73c5fdbf7eeccab5e9306622ee6a7fe040a4f799b8d1a1e9de5d3b09e  include/Common.php
 8df73531db02452f1bff6bd03353b3890152d0437dc6195724817715b40abc33  include/History.php
-0bd890f020b996f62c0ac5848307ead9efb7670c5e9389ba511b3474a8b5058c  include/Push.php
-4e7ec295ec7ba713cd00ee0a67df1b90a4c253802bfd18f992d15f8313fad50f  include/Schedule.php
+a027e244127f54c7b24d92b6d3b29cf23ecdc6fae0af8e41d6bbc4e1d4667663  include/Push.php
+876b0be511e7e519c0af77d54a537f5ec5ebfbbcba7bdb4c88be53b9e7d028b0  include/Schedule.php
 3edd976ea0d649c4bc78d2ad6b7be057a69495c234ed0561cb089cf93f810702  include/Sensors.php
 4fd29466ad2433c0ba9870bf1f27aa44efb9dc2e181a1bebb17bbbb960bf4943  include/Texts.php
-4447fdf29917b879db47d1b41cf1ada3064a2375d54b48731b6af3525aace889  include/View.php
+68450c4b8ad6a1fc92b9281d7a89057baed7e71076696a6dad599155c41bce1e  include/View.php
 50b69a4c5b2d0384b448fd4ed3335c317f0e89a3a4c32cc0aff81bd1002b62a8  include/WebPush.php
-cfc76a6780c5c3966e5b63388f6db3abe08e0e10e420671787e9eb18140c8b68  include/action.php
-41d0d046909d3130cd21268402709309f39c7de8996545287482ef55993295a8  include/texts.table.php
+b22a8dd4fca3f9fee1b0eac5b20973b0f2ecdddb94648fdffa12131e8a06fd05  include/action.php
+c6a6814b39fe292ac59316fec23032ba59a34717977cc653561d396caeed6990  include/texts.table.php
 1437f251ab95718c932d5f97017bd4b77cb43da25410ed1513e37a495002cec4  raidboard.cron
 cb2811a5ecf338ea27e8e47272f24051f2604769d8c2a17baea600d5d4e6a96f  scripts/agent.sh
 aaf8b3c9c5cd2237429533310d755aa5c4b6ec5acca0a442efdc651574b56d83  scripts/collect
@@ -4137,7 +4227,7 @@ setsid bash -c '
   timeout 120 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect
 ' </dev/null >/dev/null 2>&1 &
 
-echo "Raidboard 2026.12.24d is installed. Settings: Settings > Raidboard"
+echo "Raidboard 2026.12.26 is installed. Settings: Settings > Raidboard"
 exit 0
 
 ]]></INLINE>
