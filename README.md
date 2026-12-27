@@ -17,7 +17,7 @@ Optional companion for the Android app [Raidboard](https://github.com/phil1998n/
 
 <sub>The pictures show made-up data.</sub>
 
-> **First version.** Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. **It needs version 1.2 of the app, which is not released yet.** Older versions of the app ignore the plugin.
+> Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. **It needs the app from version 1.2 on: [download](https://github.com/phil1998n/Raidboard/releases/latest).** Older versions of the app ignore the plugin.
 
 - **Instant messages:** passes Unraid's notifications on to the phone, encrypted from end to end
 - **SMART values** without waking a sleeping disk
@@ -32,7 +32,7 @@ It opens no port, runs no permanent service and changes no file of Unraid. More 
 
 ## Install
 
-1. In Unraid, open *Plugins → Install Plugin*, paste this address and install:
+1. In Unraid, search for *Raidboard* under *Apps* and install it. Or open *Plugins → Install Plugin*, paste this address and install:
 
    ```
    https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
