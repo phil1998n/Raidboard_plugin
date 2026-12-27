@@ -17,7 +17,7 @@ Freiwillige Ergänzung zur Android-App [Raidboard](https://github.com/phil1998n/
 
 <sub>Die Bilder zeigen erfundene Daten.</sub>
 
-> **Erste Version.** Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4) und auf einem echten Server mit 7.4.1 im Einsatz. **Es braucht die App ab Version 1.2, und die ist noch nicht veröffentlicht.** Ältere Fassungen der App beachten das Plugin nicht.
+> Geprüft in einem Nachbau mit Unraids originaler Weboberfläche (7.2 bis 7.4) und auf einem echten Server mit 7.4.1 im Einsatz. **Es braucht die App ab Version 1.2: [herunterladen](https://github.com/phil1998n/Raidboard/releases/latest).** Ältere Fassungen der App beachten das Plugin nicht.
 
 - **Sofortmeldungen:** gibt Unraids Benachrichtigungen Ende-zu-Ende-verschlüsselt an das Handy weiter
 - **SMART-Werte**, ohne schlafende Platten zu wecken
@@ -32,7 +32,7 @@ Das Plugin öffnet keinen Port, hat keinen Dauerdienst und verändert keine Date
 
 ## Installation
 
-1. In Unraid *Plugins → Plugin installieren* öffnen, diese Adresse einfügen und installieren:
+1. In Unraid unter *Apps* nach *Raidboard* suchen und installieren. Oder *Plugins → Plugin installieren* öffnen, diese Adresse einfügen und installieren:
 
    ```
    https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg
