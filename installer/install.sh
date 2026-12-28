@@ -4,6 +4,7 @@ staging=/usr/local/raidboard-staging
 live=/usr/local/emhttp/plugins/raidboard
 old=/usr/local/raidboard-old
 config=/boot/config/plugins/raidboard
+run=/var/run/raidboard
 agents=/boot/config/plugins/dynamix/notifications/agents
 
 fail() {
@@ -29,6 +30,9 @@ for file in include/*.php scripts/{collect,deliver,enqueue,plans,save}; do
   /usr/bin/php -d auto_prepend_file= -l "$file" </dev/null >/dev/null 2>&1 || fail "$file does not work with this version of PHP"
 done
 mkdir -p "$config" "$agents" || fail "the boot drive cannot be written"
+# Keep the same inode across upgrades. Only installation may create this lock.
+[[ ! -L $run && ! -L $run/installed && ! -e $run/removing ]] &&
+  mkdir -m 700 -p "$run" && touch "$run/installed" || fail "cannot prepare the runtime directory"
 
 chown -R root:root "$staging"
 find "$staging" -type d -exec chmod 755 {} +

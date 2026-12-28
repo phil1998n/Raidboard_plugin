@@ -32,6 +32,7 @@ try {
         $answer(403, ['ok' => false, 'error' => 'token']);
     }
     $field = fn (string $name): string => is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
+    holdInstallation();
     $result = ['ok' => true];
     switch ($field('action')) {
         case 'key':
@@ -64,7 +65,18 @@ try {
                 '0' => false,
                 default => throw new Failure('invalid', 'value'),
             };
-            $field('action') === 'plan_skip' ? Schedule::skip($field('id'), $isOn, ctype_digit($field('next')) ? (int)$field('next') : null) : Schedule::enable($field('id'), $isOn);
+            if ($field('action') === 'plan_enable') {
+                Schedule::enable($field('id'), $isOn);
+                break;
+            }
+            $shown = null;
+            if (array_key_exists('next', $_POST)) {
+                $next = $field('next');
+                if (!ctype_digit($next) || ($shown = filter_var($next, FILTER_VALIDATE_INT)) === false) {
+                    throw new Failure('invalid', 'next');
+                }
+            }
+            Schedule::skip($field('id'), $isOn, $shown);
             break;
         case 'setting':
             if (!in_array($field('value'), ['0', '1'], true)) {

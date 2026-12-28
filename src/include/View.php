@@ -64,6 +64,7 @@ final class View
 
     public static function tile(): string
     {
+        holdInstallation();
         $status = self::status();
         $results = Push::results();
         $phones = 0;
@@ -123,6 +124,7 @@ final class View
 
     public static function settingsPage(string $csrf): string
     {
+        holdInstallation();
         $status = self::status();
         $settings = settings();
         $results = Push::results();
@@ -157,7 +159,7 @@ final class View
         $html .= '<div class="title"><span class="left"><i class="fa fa-list title"></i>' . t('functions')
             . '</span></div><table class="unraid tablesorter"><tbody>';
         foreach (self::functions($status) as $name => [$state, $reason]) {
-            if (isset($settings[$name]) && !$settings[$name]) {
+            if (isset($settings[$name]) && !$settings[$name] && $state !== 'error') {
                 [$state, $reason] = ['off', ''];
             }
             $note = $reason !== '' ? t($reason) : '';

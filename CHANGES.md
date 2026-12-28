@@ -1,3 +1,7 @@
+###2026.12.28
+- Improved reliability of planned actions and the status shown on the settings page
+- Improved plugin removal
+
 ###2026.12.26
 - Restart and shutdown: stricter checks of the array, and an announcement only counts for the plan exactly as it was announced
 - If the settings cannot be read, no planned action runs. Saving a setting repairs the file

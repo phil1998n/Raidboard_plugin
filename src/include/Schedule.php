@@ -36,7 +36,7 @@ final class Schedule
      */
     public static function isOn(): bool
     {
-        return (stored('settings.json')['schedule'] ?? SWITCHES['schedule']) === true;
+        return scheduleSwitch(stored('settings.json'));
     }
 
     /** What an announcement is valid for: any change to the plan makes it another one. */
@@ -67,7 +67,9 @@ final class Schedule
         return in_array($job['action'] ?? null, self::ACTIONS, true)
             && (self::isPower($job) ? $target === '' : is_string($target) && self::isContainerName($target))
             && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', (string)($job['time'] ?? '')) === 1
-            && $hasDays !== $hasDate && is_bool($job['enabled'] ?? null) && is_int($job['created'] ?? null)
+            && array_key_exists('days', $job) && array_key_exists('date', $job)
+            && (($hasDays && $job['date'] === null) || ($hasDate && $job['days'] === null))
+            && is_bool($job['enabled'] ?? null) && is_int($job['created'] ?? null)
             && is_string($job['done'] ?? null) && is_string($job['skip'] ?? null);
     }
 
@@ -92,7 +94,12 @@ final class Schedule
     /** Adds a plan or replaces the one with the same id, so a repeated request does no harm. */
     public static function save(array $input): void
     {
-        $text = fn (string $key): string => is_string($input[$key] ?? null) ? $input[$key] : '';
+        $text = static function (string $key) use ($input): string {
+            if (array_key_exists($key, $input) && !is_string($input[$key])) {
+                throw new Failure('invalid', $key);
+            }
+            return $input[$key] ?? '';
+        };
         $id = self::checkId($text('id'));
         $enabled = match ($text('enabled')) {
             '' => null,
@@ -138,8 +145,7 @@ final class Schedule
             $job['enabled'] = $enabled ?? ($old === null || $old['enabled'] || $hasRun);
             $jobs[$id] = $job;
             return $jobs;
-        });
-        self::forget($id);
+        }, $id);
         logLine("plan $id saved: {$job['action']} {$job['target']} {$job['time']} " . ($job['date'] ?? 'on days ' . implode(',', $job['days'])));
     }
 
@@ -154,10 +160,10 @@ final class Schedule
                     throw $e;
                 }
                 store(self::FILE, []);
+                self::changeState(fn (array $state): array => ['announced' => [], 'failed' => [], 'last' => []] + $state);
                 logLine('damaged plans removed');
             }
         });
-        self::changeState(fn (array $state): array => ['announced' => [], 'failed' => [], 'last' => []] + $state);
     }
 
     public static function remove(string $id): void
@@ -167,8 +173,7 @@ final class Schedule
             self::known($jobs, $id);
             unset($jobs[$id]);
             return $jobs;
-        });
-        self::forget($id);
+        }, $id);
         logLine("plan $id removed");
     }
 
@@ -184,8 +189,7 @@ final class Schedule
                 }
             }
             return $jobs;
-        });
-        self::forget($id);
+        }, $id);
         logLine("plan $id switched " . ($enabled ? 'on' : 'off'));
     }
 
@@ -230,13 +234,17 @@ final class Schedule
         }
     }
 
-    private static function change(callable $change): void
+    private static function change(callable $change, ?string $forgetOnChange = null): void
     {
-        withLock('config', function () use ($change): void {
+        withLock('config', function () use ($change, $forgetOnChange): void {
             $before = self::jobs();
             $after = $change($before);
             if ($after !== $before) {
                 store(self::FILE, $after);
+                // Keep invalidation under the same config lock. A no-op keeps all state.
+                if ($forgetOnChange !== null) {
+                    self::forget($forgetOnChange);
+                }
             }
         });
     }
@@ -259,6 +267,16 @@ final class Schedule
         return null;
     }
 
+    /** Older releases stored just the local time. New failures belong to one revision only. */
+    private static function failedAt(array $state, string $id, array $job): ?string
+    {
+        $failed = $state['failed'][$id] ?? null;
+        if (is_string($failed)) {
+            return $failed;
+        }
+        return ($failed['plan'] ?? null) === self::revision($job) ? $failed['key'] : null;
+    }
+
     /** The time that is shown and can be left out. It may be a little in the past, as long as the action will still run. */
     private static function upcoming(string $id, array $job, \DateTimeImmutable $now, array $state): ?\DateTimeImmutable
     {
@@ -266,7 +284,7 @@ final class Schedule
             return null;
         }
         $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
-        return $at !== null && $at <= $now && ($state['failed'][$id] ?? '') === $at->format(self::KEY) ? self::next($job, $now) : $at;
+        return $at !== null && $at <= $now && self::failedAt($state, $id, $job) === $at->format(self::KEY) ? self::next($job, $now) : $at;
     }
 
     /** What the app shows. */
@@ -278,11 +296,17 @@ final class Schedule
         $list = [];
         foreach (self::jobs() as $id => $job) {
             $next = self::upcoming((string)$id, $job, $now, $state);
+            // A slow action can finish after this ID has been assigned to a different plan.
+            $last = $state['last'][$id] ?? null;
+            if (isset($last['plan']) && $last['plan'] !== self::revision($job)) {
+                $last = null;
+            }
+            unset($last['plan']);
             $list[] = [
                 'id' => (string)$id, 'action' => $job['action'], 'target' => $job['target'], 'time' => $job['time'],
                 'days' => $job['days'], 'date' => $job['date'], 'enabled' => $job['enabled'],
                 'next' => $next?->getTimestamp(), 'skipped' => $next !== null && $job['skip'] === $next->format(self::KEY),
-                'last' => $state['last'][$id] ?? null,
+                'last' => $last,
             ];
         }
         return ['zone' => $zone->getName(), 'plans' => $list];
@@ -375,15 +399,15 @@ final class Schedule
     private static function attempt(string $id, array $job, \DateTimeImmutable $now, callable $step): void
     {
         $at = self::next($job, $now->modify('-' . self::GRACE . ' seconds'));
-        if ($at === null || (self::state()['failed'][$id] ?? '') === $at->format(self::KEY)) {
+        if ($at === null || self::failedAt(self::state(), $id, $job) === $at->format(self::KEY)) {
             return;
         }
         try {
             $step($id, $at, $now);
         } catch (\Throwable $e) {
             logLine("plan $id: " . $e->getMessage());
-            self::changeState(function (array $state) use ($id, $at): array {
-                $state['failed'][$id] = $at->format(self::KEY);
+            self::changeState(function (array $state) use ($id, $at, $job): array {
+                $state['failed'][$id] = ['key' => $at->format(self::KEY), 'plan' => self::revision($job)];
                 return $state;
             });
             self::finish($id, $job, 'failed', $e instanceof Failure ? $e->reason : 'internal');
@@ -536,8 +560,8 @@ final class Schedule
         logLine("plan $id: {$job['action']} {$job['target']} $outcome $reason");
         self::$hasFinished = true;
         try {
-            self::changeState(function (array $state) use ($id, $outcome, $reason): array {
-                $state['last'][$id] = ['time' => time(), 'outcome' => $outcome, 'reason' => $reason ?: null];
+            self::changeState(function (array $state) use ($id, $job, $outcome, $reason): array {
+                $state['last'][$id] = ['plan' => self::revision($job), 'time' => time(), 'outcome' => $outcome, 'reason' => $reason ?: null];
                 return $state;
             });
         } catch (Failure $e) {

@@ -14,6 +14,7 @@ if (PHP_SAPI !== 'cli') {
 ini_set('memory_limit', '96M');
 require_once dirname(__DIR__) . '/include/Push.php';
 try {
+    holdInstallation();
     Push::deliver();
 } catch (\Throwable $e) {
     logLine('deliver: ' . $e->getMessage());
