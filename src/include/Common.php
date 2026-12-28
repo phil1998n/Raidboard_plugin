@@ -259,15 +259,36 @@ function agentLevels(): array
     );
 }
 
-/** Settings of the plugin. If they are there but cannot be read, everything counts as switched off. */
+/** Only a fresh installation (no settings file) gets the default schedule. */
+function scheduleSwitch(?array $data): bool
+{
+    if ($data === null) {
+        return SWITCHES['schedule'];
+    }
+    if (!is_bool($data['schedule'] ?? null)) {
+        throw new Failure('damaged', 'settings.json');
+    }
+    return $data['schedule'];
+}
+
+/** The RAM copy can keep other features working, but must never re-enable scheduling. */
 function settings(): array
 {
+    $schedule = false;
     try {
-        $stored = stored('settings.json', true) ?? [];
+        $stored = stored('settings.json');
+        $schedule = scheduleSwitch($stored);
     } catch (Failure) {
-        return array_fill_keys(array_keys(SWITCHES), false);
+        try {
+            $stored = readJson(RUN_DIR . '/copy-settings.json');
+        } catch (Failure) {
+            $stored = null;
+        }
+        if ($stored === null) {
+            return array_fill_keys(array_keys(SWITCHES), false);
+        }
     }
-    return array_combine(array_keys(SWITCHES), array_map(
+    return ['schedule' => $schedule] + array_combine(array_keys(SWITCHES), array_map(
         fn (string $name, bool $default): bool => ($stored[$name] ?? $default) === true,
         array_keys(SWITCHES),
         SWITCHES
@@ -282,7 +303,7 @@ function saveSetting(string $name, bool $value): void
             throw new Failure('invalid', 'setting');
         }
         try {
-            $isGood = stored('settings.json') !== null;
+            $isGood = is_bool(stored('settings.json')['schedule'] ?? null);
         } catch (Failure $e) {
             $isGood = $e->reason !== 'damaged'; // saving repairs the file
         }

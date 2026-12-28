@@ -300,9 +300,27 @@ ok "a plan can be saved switched off" "j '.schedule.plans[0].enabled == false'"
 ok "a changed plan stays switched off" "plan $c shutdown '' \$at $every | jq -e .ok && j '.schedule.plans[0] | .action == \"shutdown\" and .enabled == false and .next == null'"
 ok "unless the app says otherwise" "plan $c shutdown '' \$at '$every&enabled=1' | jq -e .ok && j '.schedule.plans[0].enabled'"
 next=$(status | jq '.schedule.plans[0].next')
+invalid_next() {
+  local field
+  for field in 'next=' 'next[]=1' 'next=invalid' 'next=1.5' 'next=-1' 'next=9223372036854775808'; do
+    post -d "action=plan_skip&id=$c&value=1&$field" | jq -e '.error=="invalid"' || return 1
+    j '.schedule.plans[0].skipped == false' || return 1
+  done
+}
+ok "a malformed displayed time never bypasses the time check" invalid_next
 ok "only the time that was shown is left out" "post -d 'action=plan_skip&id=$c&value=1&next=$((next - 86400))' | grep -q past && j '.schedule.plans[0].skipped == false'"
 ok "and that one is" "post -d 'action=plan_skip&id=$c&value=1&next=$next' | jq -e .ok && j '.schedule.plans[0].skipped'"
+ok "clients may still omit next" "post -d 'action=plan_skip&id=$c&value=0' | jq -e .ok && j '.schedule.plans[0].skipped == false'"
 post -d "action=plan_remove&id=$c" >/dev/null
+clean
+plan "$a" container_stop web "$(in_min 5)" "$every" >/dev/null
+post -d 'action=setting&name=schedule&value=0' >/dev/null
+sh 'sed -i "s/\"schedule\":false/\"schedule\":null/" /boot/config/plugins/raidboard/settings.json'
+tick 6; collect
+ok "a null switch cannot turn a stopped schedule back on" "! sh 'ls /tmp/docker.log' && j '.features.schedule.reason == \"damaged\" and .schedule == null'"
+ok "saving off repairs the switch" "post -d 'action=setting&name=schedule&value=0' | jq -e .ok && sh 'cat /boot/config/plugins/raidboard/settings.json' | jq -e '.schedule==false'"
+post -d "action=plan_remove&id=$a" >/dev/null
+post -d 'action=setting&name=schedule&value=1' >/dev/null
 plan $a container_restart web "$(in_min 5)" "date=$(sh 'date -d "+5 minutes" +%F')" >/dev/null; tick 6
 ok "a single plan that has run is switched on by a new day" "j '.schedule.plans[0].enabled == false' && plan $a container_restart web 12:00 date=\$(sh 'date -d \"+2 days\" +%F') | jq -e .ok && j '.schedule.plans[0].enabled'"
 post -d "action=plan_remove&id=$a" >/dev/null

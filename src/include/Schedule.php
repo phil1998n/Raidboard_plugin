@@ -36,7 +36,7 @@ final class Schedule
      */
     public static function isOn(): bool
     {
-        return (stored('settings.json')['schedule'] ?? SWITCHES['schedule']) === true;
+        return scheduleSwitch(stored('settings.json'));
     }
 
     /** What an announcement is valid for: any change to the plan makes it another one. */
@@ -67,7 +67,9 @@ final class Schedule
         return in_array($job['action'] ?? null, self::ACTIONS, true)
             && (self::isPower($job) ? $target === '' : is_string($target) && self::isContainerName($target))
             && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', (string)($job['time'] ?? '')) === 1
-            && $hasDays !== $hasDate && is_bool($job['enabled'] ?? null) && is_int($job['created'] ?? null)
+            && array_key_exists('days', $job) && array_key_exists('date', $job)
+            && (($hasDays && $job['date'] === null) || ($hasDate && $job['days'] === null))
+            && is_bool($job['enabled'] ?? null) && is_int($job['created'] ?? null)
             && is_string($job['done'] ?? null) && is_string($job['skip'] ?? null);
     }
 
@@ -92,7 +94,12 @@ final class Schedule
     /** Adds a plan or replaces the one with the same id, so a repeated request does no harm. */
     public static function save(array $input): void
     {
-        $text = fn (string $key): string => is_string($input[$key] ?? null) ? $input[$key] : '';
+        $text = static function (string $key) use ($input): string {
+            if (array_key_exists($key, $input) && !is_string($input[$key])) {
+                throw new Failure('invalid', $key);
+            }
+            return $input[$key] ?? '';
+        };
         $id = self::checkId($text('id'));
         $enabled = match ($text('enabled')) {
             '' => null,

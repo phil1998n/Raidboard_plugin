@@ -192,6 +192,13 @@ check('run: no second one while the last still hangs', run(['true'], 5) === null
 file_put_contents(RUN_DIR . '/stuck-true', getmypid() . ' 1');
 check('run: again once it has gone', run(['true'], 5) === '' && !is_file(RUN_DIR . '/stuck-true'));
 
+// A missing file is normal only on first use. A missing or malformed switch is not.
+check('schedule defaults on first use', scheduleSwitch(null));
+check('schedule boolean', scheduleSwitch(['schedule' => true]) && !scheduleSwitch(['schedule' => false]));
+foreach ([[], ['schedule' => null], ['schedule' => 'true'], ['schedule' => 1], ['schedule' => []]] as $bad) {
+    check('damaged schedule switch ' . json_encode($bad), refuses(fn () => scheduleSwitch($bad), 'damaged'));
+}
+
 // Planned times
 $berlin = new \DateTimeZone('Europe/Berlin');
 $plan = fn (string $time, ?array $days, ?string $date = null, string $done = '', int $created = 0): array =>
@@ -207,7 +214,7 @@ check('plan: hour that does not exist is left out', $next($plan('02:30', range(1
 check('plan: hour that exists twice counts once', $next($plan('02:30', range(1, 7), null, '2026-10-25 02:30'), '2026-10-25 02:45') === '2026-10-26 02:30');
 check('plan: not for the minute it is made in', $next($plan('12:00', range(1, 7), null, '', $at('2026-12-23 11:59')->getTimestamp()), '2026-12-23 11:59') === '2026-12-24 12:00');
 $broken = [
-    ['id' => 'x'], ['job' => 'rm'], ['time' => '24:00'], ['time' => "23:00\n"], ['days' => '8'], ['days' => '1,'], ['days' => ''], ['date' => '2026-02-30', 'days' => ''],
+    ['enabled' => ['0']], ['date' => []], ['date' => 'broken'], ['id' => 'x'], ['job' => 'rm'], ['time' => '24:00'], ['time' => "23:00\n"], ['days' => '8'], ['days' => '1,'], ['days' => ''], ['date' => '2026-02-30', 'days' => ''],
     ['date' => '2027-01-01'], ['job' => 'reboot', 'target' => 'x'], ['target' => '--rm'], ['target' => 'a b'], ['target' => ''], ['target' => ['a']], ['target' => str_repeat('a', 200)],
 ];
 foreach ($broken as $change) {
