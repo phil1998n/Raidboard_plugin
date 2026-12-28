@@ -32,6 +32,7 @@ try {
         $answer(403, ['ok' => false, 'error' => 'token']);
     }
     $field = fn (string $name): string => is_string($_POST[$name] ?? null) ? $_POST[$name] : '';
+    holdInstallation();
     $result = ['ok' => true];
     switch ($field('action')) {
         case 'key':

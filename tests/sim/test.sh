@@ -369,5 +369,24 @@ ok "removes itself" "inside plugin remove raidboard.plg | grep -q 'raidboard.plg
 ok "and ends what was still running" "! sh 'pgrep -f ^php.*raidboard/scripts'"; wait
 ok "and leaves nothing behind" "! sh 'find / -xdev -iname \"*raidboard*\" -not -path \"/proc/*\" -not -path \"/tmp/*\" -not -path \"/boot/config/plugins-removed/*\" | grep .' && ! sh 'grep -s raidboard /etc/cron.d/root'"
 ok "Unraid is unchanged" "sh 'sha256sum --quiet -c /tmp/before'"
+
+# Pause a single authenticated save before it has taken the config lock.
+remove_during_save() {
+  inside plugin install /tmp/raidboard.plg | grep -q 'raidboard.plg installed' || return 1
+  sleep 3
+  sh 'sed -i "2i touch /tmp/inspecting; for i in {1..100}; do test -f /tmp/release && break; sleep .1; done" /usr/bin/docker'
+  plan "$a" container_stop web "$(in_min 30)" "$every" > "/tmp/save-$v" &
+  local pending=$!
+  sh 'for i in {1..50}; do test -f /tmp/inspecting && exit 0; sleep .1; done; exit 1' || return 1
+  inside plugin remove raidboard.plg > "/tmp/remove-$v" &
+  local removing=$!
+  sh 'for i in {1..50}; do test -f /var/run/raidboard/removing && exit 0; sleep .1; done; exit 1' || return 1
+  inside touch /tmp/release
+  wait "$pending" && wait "$removing" &&
+    grep -q 'raidboard.plg removed' "/tmp/remove-$v" && jq -e '.error=="busy"' "/tmp/save-$v" &&
+    sh 'test ! -e /boot/config/plugins/raidboard && test ! -e /var/run/raidboard && test ! -e /var/log/raidboard.json && test ! -e /var/log/raidboard'
+}
+ok "removal drains an in-flight save before deleting state" remove_during_save
+ok "a fresh install has no inherited plans" "inside plugin install /tmp/raidboard.plg | grep -q 'raidboard.plg installed' && sleep 3 && j '.schedule.plans == []' && inside plugin remove raidboard.plg"
 echo "== own entries in the PHP log"; sh 'grep -i raidboard /var/log/phplog | grep -v "sim/" | cut -c1-220 | sort | uniq -c | head' 
 exit $failed

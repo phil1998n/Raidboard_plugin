@@ -13,6 +13,7 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once dirname(__DIR__) . '/include/Collector.php';
 try {
+    holdInstallation();
     if (Schedule::tick()) {
         Collector::run();
     }

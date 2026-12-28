@@ -64,6 +64,7 @@ final class View
 
     public static function tile(): string
     {
+        holdInstallation();
         $status = self::status();
         $results = Push::results();
         $phones = 0;
@@ -123,6 +124,7 @@ final class View
 
     public static function settingsPage(string $csrf): string
     {
+        holdInstallation();
         $status = self::status();
         $settings = settings();
         $results = Push::results();

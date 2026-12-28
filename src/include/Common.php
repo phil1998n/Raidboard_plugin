@@ -29,6 +29,31 @@ final class Failure extends \RuntimeException
     }
 }
 
+/**
+ * Hold a shared lock for the entire request, including the final status refresh.
+ * The installer owns the file. Removal renames it, drains readers and unlinks it.
+ * A delayed opener must not join another installation, even after a reinstall.
+ */
+function holdInstallation(): void
+{
+    static $lock = null;
+    if ($lock !== null) {
+        return;
+    }
+    $path = RUN_DIR . '/installed';
+    $handle = @fopen($path, 're'); // close on exec: a subprocess must not prolong this request
+    if (!$handle || !flock($handle, LOCK_SH | LOCK_NB)) {
+        throw new Failure('busy');
+    }
+    clearstatcache(true, $path);
+    $current = @stat($path);
+    $opened = fstat($handle);
+    if (!$current || !$opened || $current['ino'] !== $opened['ino'] || $current['dev'] !== $opened['dev']) {
+        throw new Failure('busy');
+    }
+    $lock = $handle;
+}
+
 function logLine(string $message): void
 {
     $clean = preg_replace('/[^\x20-\x7e]/', '?', substr($message, 0, 300));
@@ -177,6 +202,12 @@ function withLock(string $name, callable $work, bool $wait = true): mixed
                 throw new Failure('busy', $name);
             }
             usleep(100000);
+        }
+        if ($name === 'config') {
+            clearstatcache(true, RUN_DIR . '/removing');
+            if (is_file(RUN_DIR . '/removing')) {
+                throw new Failure('busy');
+            }
         }
         return $work();
     } finally {

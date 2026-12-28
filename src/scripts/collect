@@ -15,6 +15,7 @@ ini_set('memory_limit', '96M');
 require_once dirname(__DIR__) . '/include/Collector.php';
 foreach ([fn () => Collector::run(true), Push::deliver(...)] as $step) {
     try {
+        holdInstallation();
         $step();
     } catch (\Throwable $e) {
         logLine('collect: ' . $e->getMessage());

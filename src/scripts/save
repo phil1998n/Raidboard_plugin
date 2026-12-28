@@ -13,6 +13,7 @@ if (PHP_SAPI !== 'cli') {
 }
 require_once dirname(__DIR__) . '/include/History.php';
 try {
+    holdInstallation();
     if (settings()['history']) {
         History::save();
     }
