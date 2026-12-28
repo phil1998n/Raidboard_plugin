@@ -239,6 +239,23 @@ ok "the settings page offers a way out" "page | grep -q plan_reset && post -d ac
 sh 'cp /tmp/s /boot/config/plugins/raidboard/schedule.json'; collect
 ok "which leaves good plans alone" "post -d action=plan_reset | jq -e .ok && j '.schedule.plans | length == 1'"
 post -d "action=plan_remove&id=$c" >/dev/null; clean; sleep 2; clear_push
+plan "$a" container_stop web "$(in_min 5)" "$every" >/dev/null
+plan "$c" reboot '' "$(in_min 15)" "$every" >/dev/null
+tick 3
+sh 'mount --bind /boot/config /boot/config && mount -o remount,bind,ro /boot/config'
+tick 6
+sh 'umount /boot/config'
+schedule_state() { sh 'cat /var/run/raidboard/schedule.json'; }
+snapshot() { sh 'sha256sum /var/run/raidboard/schedule.json /boot/config/plugins/raidboard/schedule.json'; }
+ok "an announcement and a failed write are recorded" "schedule_state | jq -e '([.announced,.failed,.last] | map(length)) == [1,1,1]'"
+original=$(snapshot)
+ok "reset preserves all state for a healthy schedule" "post -d action=plan_reset | jq -e .ok && [[ \$(snapshot) == \"$original\" ]]"
+ok "enabling an enabled plan also preserves state" "post -d action=plan_enable -d id=$c -d value=1 | jq -e .ok && [[ \$(snapshot) == \"$original\" ]]"
+tick 8; tick 16
+ok "no retry after storage failure and the announcement still counts" "! sh 'ls /tmp/docker.log' && [[ \$(sh 'cat /tmp/power.log') == '/sbin/reboot -n' ]]"
+sh 'echo damaged > /boot/config/plugins/raidboard/schedule.json'
+ok "reset of damaged plans clears only their state" "post -d action=plan_reset | jq -e .ok && schedule_state | jq -e '.announced==[] and .failed==[] and .last==[] and .power.time>0'"
+clean
 var=/var/local/emhttp/var.ini; sh "cp $var /tmp/var"
 array() { clean; again; clean_power; sh "sed -i '$1' $var"; tick 17; collect; sh "cat /tmp/var > $var"; }
 clean_power() { sh 'rm -f /tmp/power.log'; }
@@ -294,6 +311,14 @@ ok "all switched off and on again: nothing is made up for" "! sh 'ls /tmp/docker
 two "$(in_min 3)"; early; tick 4
 ok "otherwise both run" "sh 'grep -q \"^restart -- web\" /tmp/docker.log && grep -q \"^start -- db\" /tmp/docker.log'"
 post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$b" >/dev/null; clean; sh 'echo exited > /tmp/docker/db'
+plan "$a" container_restart web "$(in_min 5)" "$every" >/dev/null
+sh 'touch /tmp/slow'
+tick 6 & pending=$!
+ok "previous revision is running" "sh 'for i in {1..40}; do grep -qs restart /tmp/docker.log && exit 0; sleep .1; done; exit 1'"
+plan "$a" container_start db "$(in_min 30)" "$every" >/dev/null
+wait "$pending"; sh 'rm /tmp/slow'
+ok "completion belongs to the old plan only" "j '.schedule.plans[0] | .target == \"db\" and .last == null' && sh 'grep -qx exited /tmp/docker/db'"
+post -d "action=plan_remove&id=$a" >/dev/null; clean
 at=$(in_min 30)
 post -d "action=plan_save&id=$c&job=reboot&target=&time=$at&$every&enabled=0" >/dev/null
 ok "a plan can be saved switched off" "j '.schedule.plans[0].enabled == false'"
