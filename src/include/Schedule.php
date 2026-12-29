@@ -355,16 +355,16 @@ final class Schedule
             return false;
         }
         $began = hrtime(true);
-        withLock('tick', function () use ($time, $began): bool {
-            $zone = localZone();
-            // A container can take minutes, so the time moves on in between.
-            $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
-            $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
-            $power = array_filter($jobs, self::isPower(...));
-            if (self::isGoingDown($now())) {
-                return true;
+        $zone = localZone();
+        // A container can take minutes, so the time moves on in between.
+        $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
+        // Announcements have their own lock. A later minute can announce while a preceding
+        // tick is still inside a container command, without acquiring the execution lock.
+        $announced = withLock('announce', function () use ($now): bool {
+            if (!self::isOn() || self::isGoingDown($now())) {
+                return false;
             }
-            // Announcements first, so that nothing can hold them up. Then the containers: after a shutdown nothing else would run.
+            $power = array_filter(self::jobs(), fn (array $job): bool => $job['enabled'] && self::isPower($job));
             foreach ($power as $id => $job) {
                 self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now) use ($job): void {
                     $left = $at->getTimestamp() - $now->getTimestamp();
@@ -373,12 +373,35 @@ final class Schedule
                     }
                 });
             }
+            return true;
+        }, false);
+        // Let the tick that is already announcing finish first. In particular, do not
+        // claim a due power action while its announcement is still being examined.
+        if ($announced !== true) {
+            return self::$hasFinished;
+        }
+        withLock('tick', function () use ($now): bool {
+            $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
+            $power = array_filter($jobs, self::isPower(...));
+            if (self::isGoingDown($now())) {
+                return true;
+            }
+            // Single execution lock as before; containers always run before power actions.
             foreach (array_diff_key($jobs, $power) + $power as $id => $job) {
-                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
-                    if ($at <= $now) {
-                        self::due($id, $at->format(self::KEY), $now);
-                    }
-                });
+                $execute = function () use ($id, $job, $now): void {
+                    self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
+                        if ($at <= $now) {
+                            self::due($id, $at->format(self::KEY), $now);
+                        }
+                    });
+                };
+                if (self::isPower($job)) {
+                    // A power action and an announcement must not race each other. If another tick
+                    // is announcing, do not consume this due time; the next minute may try again.
+                    withLock('announce', $execute, false);
+                } else {
+                    $execute();
+                }
                 if (self::isGoingDown($now())) {
                     break;
                 }
@@ -586,8 +609,14 @@ final class Schedule
                 return false;
             }
             clearstatcache();
-            if (array_diff($files(), $before)) {
-                return true;
+            // A container failure can now report at the same time as an announcement.
+            // Only our own archived notification counts, never another message with the same event.
+            foreach (array_diff($files(), $before) as $file) {
+                $notice = readIni($file);
+                if (($notice['event'] ?? '') === 'Raidboard' && ($notice['subject'] ?? '') === $subject
+                    && ($notice['description'] ?? '') === $text && ($notice['importance'] ?? '') === 'warning') {
+                    return true;
+                }
             }
         }
         return false;

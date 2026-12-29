@@ -201,6 +201,17 @@ sh 'touch /tmp/slow'; tick 6 & sleep 4
 ok "announces before a slow container" "sh 'grep -q $c /var/run/raidboard/schedule.json && ! grep -q done /var/run/raidboard/schedule.json'"
 wait $!; sh 'rm /tmp/slow'
 post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$c" >/dev/null; clean; clear_push
+# The first tick has already entered a slow container when the next minute enters the warning window.
+plan $a container_restart web "$(in_min 5)" "$every" >/dev/null; plan $c reboot '' "$(in_min 20)" "$every" >/dev/null
+sh 'echo 20 > /tmp/slow'; tick 6 & pending=$!
+ok "container already active before the announcement window" "sh 'for i in {1..40}; do grep -qs restart /tmp/docker.log && exit 0; sleep .1; done; exit 1' && ! sh 'grep -q $c /var/run/raidboard/schedule.json'"
+tick 8; sleep 2
+ok "later minute announces during the running container" "kill -0 $pending && sh 'grep -q $c /var/run/raidboard/schedule.json' && [[ \$(inside php /sim/phone.php read | grep -c '^A.*restarts at') == 1 ]]"
+tick 9; tick 21
+ok "no duplicate warning or parallel power/container action" "kill -0 $pending && ! sh 'ls /tmp/power.log' && [[ \$(sh 'grep -c restart /tmp/docker.log') == 1 ]] && [[ \$(inside php /sim/phone.php read | grep -c '^A.*restarts at') == 1 ]]"
+wait "$pending"; sh 'rm /tmp/slow'; tick 21; tick 22
+ok "power action runs once after the container finishes and warning interval passes" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/reboot -n' ]]"
+post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$c" >/dev/null; clean; clear_push
 ok "shutdown planned" "plan $c shutdown '' \$(in_min 15) $every | jq -e .ok"
 tick 0; ok "no message yet" "[[ -z \$(sh 'ls /tmp/push/*.json 2>/dev/null') ]]"
 tick 3; tick 4; sleep 2

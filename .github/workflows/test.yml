@@ -17,6 +17,7 @@ jobs:
           persist-credentials: false
       - run: for v in 8.3 8.4 8.5; do docker run --rm -v "$PWD:/p:ro" "php:$v-cli" php -d error_reporting=-1 -d display_errors=1 /p/tests/unit.php || exit 1; done
       - run: for v in 8.3 8.4 8.5; do docker run --rm --network none -e RAIDBOARD_TEST_SANDBOX=1 -v "$PWD:/p:ro" "php:$v-cli" php -d error_reporting=-1 -d display_errors=1 /p/tests/push-recovery.php || exit 1; done
+      - run: for v in 8.3 8.4 8.5; do docker run --rm --network none -e RAIDBOARD_TEST_SANDBOX=1 -v "$PWD:/p:ro" "php:$v-cli" php -d error_reporting=-1 -d display_errors=1 /p/tests/schedule-announcement.php || exit 1; done
       - run: python3 build.py --check && python3 -c 'import xml.dom.minidom as x; x.parse("raidboard.plg")'
       - name: A changed plugin needs a higher version, otherwise no server is offered the update
         if: github.event_name == 'pull_request'
