@@ -373,7 +373,17 @@ sh 'cp /boot/config/plugins/raidboard/devices.json /tmp/d; echo "{broken" > /boo
 ok "damaged file: dashboard stays complete" "[[ \$(dash | grep -c 'tile-header-main') -gt 5 ]]"
 ok "damaged file: other functions go on" "collect; j '.features.push.reason == \"damaged\" and .features.smart.state == \"ok\"'"
 ok "damaged file: is not overwritten" "phone D x | grep -q damaged && sh 'grep -q broken /boot/config/plugins/raidboard/devices.json'"
-sh 'cp /tmp/d /boot/config/plugins/raidboard/devices.json; cp /usr/local/emhttp/plugins/raidboard/include/View.php /tmp/View.php; echo "<?php this is no code" > /usr/local/emhttp/plugins/raidboard/include/View.php'
+plan $c reboot '' "$(in_min 30)" "$every" >/dev/null
+sh 'cp /boot/config/plugins/raidboard/vapid.json /tmp/vapid; cp /boot/config/plugins/raidboard/schedule.json /tmp/schedule-before-reset'
+ok "damaged devices: web page still shows plans and switches, and offers confirmed reset" "page | grep -q 'data-action=\"plan_enable\"' && page | grep -q 'data-action=\"setting\"' && page | grep -q 'data-action=\"push_reset\"' && page | grep -Fq 'window.confirm(config.confirm[action])'"
+ok "reset requires explicit confirmation" "post -d action=push_reset | jq -e '.error == \"invalid\"' && sh 'grep -q broken /boot/config/plugins/raidboard/devices.json'"
+ok "confirmed device reset preserves key and schedule" "post -d 'action=push_reset&confirm=1' | jq -e .ok && j '.push.devices == [] and (.schedule.plans | length) == 1' && sh 'cmp /tmp/vapid /boot/config/plugins/raidboard/vapid.json && cmp /tmp/schedule-before-reset /boot/config/plugins/raidboard/schedule.json'"
+sh 'cp /tmp/d /boot/config/plugins/raidboard/devices.json; echo "{broken" > /boot/config/plugins/raidboard/vapid.json'
+ok "damaged VAPID: web page still shows plans and recovery" "page | grep -q 'data-action=\"plan_enable\"' && page | grep -q 'data-action=\"push_reset\"'"
+ok "confirmed VAPID reset replaces key and clears phones, not plans" "post -d 'action=push_reset&confirm=1' | jq -e .ok && j '.push.devices == [] and (.push.key | length) == 87 and (.schedule.plans | length) == 1' && sh '! cmp -s /tmp/vapid /boot/config/plugins/raidboard/vapid.json && cmp /tmp/schedule-before-reset /boot/config/plugins/raidboard/schedule.json'"
+# Restore the synthetic fixtures for the subsequent plugin update/removal tests.
+sh 'cp /tmp/vapid /boot/config/plugins/raidboard/vapid.json; cp /tmp/d /boot/config/plugins/raidboard/devices.json'; post -d "action=plan_remove&id=$c" >/dev/null
+sh 'cp /usr/local/emhttp/plugins/raidboard/include/View.php /tmp/View.php; echo "<?php this is no code" > /usr/local/emhttp/plugins/raidboard/include/View.php'
 ok "broken code: dashboard stays complete" "[[ \$(dash | grep -c 'tile-header-main') -gt 5 ]]"
 sh 'cp /tmp/View.php /usr/local/emhttp/plugins/raidboard/include/View.php; mv /var/local/emhttp /var/local/away; mkdir /var/local/emhttp'; collect
 ok "all of Unraid's files missing: still a valid status file" "j '.features.smart.state == \"unavailable\"'"

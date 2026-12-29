@@ -23,7 +23,7 @@ final class Push
     public static function vapid(bool $orCopy = false): ?array
     {
         $key = stored('vapid.json', $orCopy);
-        if ($key !== null && (!is_string($key['private'] ?? null) || !is_string($key['public'] ?? null))) {
+        if ($key !== null && !WebPush::validKeyPair($key)) {
             throw new Failure('damaged', 'vapid.json');
         }
         return $key;
@@ -45,9 +45,63 @@ final class Push
     /** @return array<array> phones by id. PHP turns ids made of digits into numbers, so cast them before use. */
     public static function devices(bool $orCopy = false): array
     {
-        return array_filter(stored('devices.json', $orCopy) ?? [], fn ($device) => is_array($device)
-            && is_string($device['endpoint'] ?? null) && is_string($device['p256dh'] ?? null)
-            && is_string($device['auth'] ?? null) && isset(LEVELS[$device['level'] ?? '']));
+        $devices = stored('devices.json', $orCopy) ?? [];
+        foreach ($devices as $id => $device) {
+            if (preg_match('/^[0-9a-f]{16}$/D', (string)$id) !== 1 || !is_array($device)
+                || !is_string($device['name'] ?? null) || !is_string($device['endpoint'] ?? null)
+                || !is_string($device['p256dh'] ?? null) || !is_string($device['auth'] ?? null)
+                || !is_string($device['level'] ?? null) || !isset(LEVELS[$device['level']])) {
+                throw new Failure('damaged', 'devices.json');
+            }
+        }
+        return $devices;
+    }
+
+    /** The confirmed way out of corruption. Does nothing to a healthy configuration (or a missing boot drive). */
+    public static function resetDamaged(): void
+    {
+        // Same lock order as delivery. Do not leave queued messages for the old registrations.
+        withLock('deliver', function (): void {
+            withLock('config', function (): void {
+                $keyDamaged = $devicesDamaged = false;
+                try {
+                    self::vapid();
+                } catch (Failure $e) {
+                    if ($e->reason !== 'damaged') {
+                        throw $e;
+                    }
+                    $keyDamaged = true;
+                }
+                try {
+                    self::devices();
+                } catch (Failure $e) {
+                    if ($e->reason !== 'damaged') {
+                        throw $e;
+                    }
+                    $devicesDamaged = true;
+                }
+                if (!$keyDamaged && !$devicesDamaged) {
+                    return;
+                }
+                ensureConfigDir();
+                if (!is_writable(CONFIG_DIR)) {
+                    throw new Failure('storage', 'push configuration');
+                }
+                $key = $keyDamaged ? WebPush::createKey() : null;
+                foreach (self::queueFiles() as $file) {
+                    if (!@unlink($file) && is_file($file)) {
+                        throw new Failure('storage', 'push queue');
+                    }
+                }
+                withLock('results', fn () => writeJson(self::RESULTS_FILE, []));
+                store('devices.json', []);
+                // A new key invalidates every old subscription. Empty the device list before replacing it.
+                if ($key !== null) {
+                    store('vapid.json', $key);
+                }
+                logLine('damaged push configuration reset');
+            });
+        });
     }
 
     private static function changeDevices(callable $change): void

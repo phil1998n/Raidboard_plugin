@@ -46,6 +46,22 @@ final class WebPush
         return ['private' => $pem, 'public' => self::encode(self::rawPublicKey($key))];
     }
 
+    /** The stored public point must belong to the stored P-256 private key, not another key. */
+    public static function validKeyPair(array $pair): bool
+    {
+        $private = $pair['private'] ?? null;
+        if (!is_string($private) || !is_string($pair['public'] ?? null)
+            || !preg_match('/^-----BEGIN (?:EC )?PRIVATE KEY-----\r?\n/', $private)) {
+            return false;
+        }
+        try {
+            $key = openssl_pkey_get_private($private);
+            return $key !== false && self::encode(self::rawPublicKey($key)) === $pair['public'];
+        } catch (Failure) {
+            return false;
+        }
+    }
+
     private static function rawPublicKey(\OpenSSLAsymmetricKey $key): string
     {
         $ec = openssl_pkey_get_details($key)['ec'] ?? null;
