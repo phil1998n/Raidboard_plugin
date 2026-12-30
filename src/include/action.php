@@ -44,6 +44,12 @@ try {
         case 'remove':
             $field('client') !== '' ? Push::remove(Push::deviceId($field('client'))) : Push::remove($field('id'));
             break;
+        case 'push_reset':
+            if ($field('confirm') !== '1') {
+                throw new Failure('invalid', 'confirm');
+            }
+            Push::resetDamaged();
+            break;
         case 'test':
             $id = $field('client') !== '' ? Push::deviceId($field('client')) : $field('id');
             $result['outcome'] = Push::test($id);

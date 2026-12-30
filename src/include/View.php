@@ -138,8 +138,21 @@ final class View
             $html .= "<p class=\"orange-text\">$warning</p>";
         }
         $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('phones') . '</span></div>';
-        $devices = Push::devices();
-        if ($devices) {
+        // Push configuration is independent of plans and settings. Never hide them when it is damaged.
+        $devices = [];
+        $pushProblem = null;
+        try {
+            Push::vapid();
+            $devices = Push::devices();
+        } catch (\Throwable $failure) {
+            $pushProblem = $failure instanceof Failure ? $failure->reason : 'internal';
+        }
+        if ($pushProblem !== null) {
+            $html .= '<p class="red-text">' . t($pushProblem) . '</p>';
+            if ($pushProblem === 'damaged') {
+                $html .= '<p>' . $button('push_reset', 'push_reset', ['confirm' => '1']) . '</p>';
+            }
+        } elseif ($devices) {
             $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('phone') . '</td><td>' . t('from')
                 . '</td><td>' . t('last') . '</td><td></td></tr></thead><tbody>';
             foreach ($devices as $id => $device) {
@@ -194,7 +207,7 @@ final class View
         $config = json_encode([
             'csrf' => $csrf,
             'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove'),
-                'plan_reset' => plainT('confirm_plan_reset')],
+                'plan_reset' => plainT('confirm_plan_reset'), 'push_reset' => plainT('confirm_push_reset')],
             'failed' => plainT('request_failed', '%s'),
             'sent' => plainT('sent'),
             'errors' => $errors,

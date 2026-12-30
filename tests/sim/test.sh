@@ -201,6 +201,17 @@ sh 'touch /tmp/slow'; tick 6 & sleep 4
 ok "announces before a slow container" "sh 'grep -q $c /var/run/raidboard/schedule.json && ! grep -q done /var/run/raidboard/schedule.json'"
 wait $!; sh 'rm /tmp/slow'
 post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$c" >/dev/null; clean; clear_push
+# The first tick has already entered a slow container when the next minute enters the warning window.
+plan $a container_restart web "$(in_min 5)" "$every" >/dev/null; plan $c reboot '' "$(in_min 20)" "$every" >/dev/null
+sh 'echo 20 > /tmp/slow'; tick 6 & pending=$!
+ok "container already active before the announcement window" "sh 'for i in {1..40}; do grep -qs restart /tmp/docker.log && exit 0; sleep .1; done; exit 1' && ! sh 'grep -q $c /var/run/raidboard/schedule.json'"
+tick 8; sleep 2
+ok "later minute announces during the running container" "kill -0 $pending && sh 'grep -q $c /var/run/raidboard/schedule.json' && [[ \$(inside php /sim/phone.php read | grep -c '^A.*restarts at') == 1 ]]"
+tick 9; tick 21
+ok "no duplicate warning or parallel power/container action" "kill -0 $pending && ! sh 'ls /tmp/power.log' && [[ \$(sh 'grep -c restart /tmp/docker.log') == 1 ]] && [[ \$(inside php /sim/phone.php read | grep -c '^A.*restarts at') == 1 ]]"
+wait "$pending"; sh 'rm /tmp/slow'; tick 21; tick 22
+ok "power action runs once after the container finishes and warning interval passes" "[[ \$(sh 'cat /tmp/power.log') == '/sbin/reboot -n' ]]"
+post -d "action=plan_remove&id=$a" >/dev/null; post -d "action=plan_remove&id=$c" >/dev/null; clean; clear_push
 ok "shutdown planned" "plan $c shutdown '' \$(in_min 15) $every | jq -e .ok"
 tick 0; ok "no message yet" "[[ -z \$(sh 'ls /tmp/push/*.json 2>/dev/null') ]]"
 tick 3; tick 4; sleep 2
@@ -373,7 +384,17 @@ sh 'cp /boot/config/plugins/raidboard/devices.json /tmp/d; echo "{broken" > /boo
 ok "damaged file: dashboard stays complete" "[[ \$(dash | grep -c 'tile-header-main') -gt 5 ]]"
 ok "damaged file: other functions go on" "collect; j '.features.push.reason == \"damaged\" and .features.smart.state == \"ok\"'"
 ok "damaged file: is not overwritten" "phone D x | grep -q damaged && sh 'grep -q broken /boot/config/plugins/raidboard/devices.json'"
-sh 'cp /tmp/d /boot/config/plugins/raidboard/devices.json; cp /usr/local/emhttp/plugins/raidboard/include/View.php /tmp/View.php; echo "<?php this is no code" > /usr/local/emhttp/plugins/raidboard/include/View.php'
+plan $c reboot '' "$(in_min 30)" "$every" >/dev/null
+sh 'cp /boot/config/plugins/raidboard/vapid.json /tmp/vapid; cp /boot/config/plugins/raidboard/schedule.json /tmp/schedule-before-reset'
+ok "damaged devices: web page still shows plans and switches, and offers confirmed reset" "page | grep -q 'data-action=\"plan_enable\"' && page | grep -q 'data-action=\"setting\"' && page | grep -q 'data-action=\"push_reset\"' && page | grep -Fq 'window.confirm(config.confirm[action])'"
+ok "reset requires explicit confirmation" "post -d action=push_reset | jq -e '.error == \"invalid\"' && sh 'grep -q broken /boot/config/plugins/raidboard/devices.json'"
+ok "confirmed device reset preserves key and schedule" "post -d 'action=push_reset&confirm=1' | jq -e .ok && j '.push.devices == [] and (.schedule.plans | length) == 1' && sh 'cmp /tmp/vapid /boot/config/plugins/raidboard/vapid.json && cmp /tmp/schedule-before-reset /boot/config/plugins/raidboard/schedule.json'"
+sh 'cp /tmp/d /boot/config/plugins/raidboard/devices.json; echo "{broken" > /boot/config/plugins/raidboard/vapid.json'
+ok "damaged VAPID: web page still shows plans and recovery" "page | grep -q 'data-action=\"plan_enable\"' && page | grep -q 'data-action=\"push_reset\"'"
+ok "confirmed VAPID reset replaces key and clears phones, not plans" "post -d 'action=push_reset&confirm=1' | jq -e .ok && j '.push.devices == [] and (.push.key | length) == 87 and (.schedule.plans | length) == 1' && sh '! cmp -s /tmp/vapid /boot/config/plugins/raidboard/vapid.json && cmp /tmp/schedule-before-reset /boot/config/plugins/raidboard/schedule.json'"
+# Restore the synthetic fixtures for the subsequent plugin update/removal tests.
+sh 'cp /tmp/vapid /boot/config/plugins/raidboard/vapid.json; cp /tmp/d /boot/config/plugins/raidboard/devices.json'; post -d "action=plan_remove&id=$c" >/dev/null
+sh 'cp /usr/local/emhttp/plugins/raidboard/include/View.php /tmp/View.php; echo "<?php this is no code" > /usr/local/emhttp/plugins/raidboard/include/View.php'
 ok "broken code: dashboard stays complete" "[[ \$(dash | grep -c 'tile-header-main') -gt 5 ]]"
 sh 'cp /tmp/View.php /usr/local/emhttp/plugins/raidboard/include/View.php; mv /var/local/emhttp /var/local/away; mkdir /var/local/emhttp'; collect
 ok "all of Unraid's files missing: still a valid status file" "j '.features.smart.state == \"unavailable\"'"

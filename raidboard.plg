@@ -1,10 +1,14 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
-<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.28" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
+<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.30" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
   launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
   support="https://github.com/phil1998n/Raidboard_plugin/issues">
 
 <CHANGES><![CDATA[
+###2026.12.30
+- Planned shutdown and restart announcements are sent even while a container action is still running. All execution safety checks remain in place.
+- A damaged notification device or key configuration no longer hides planned actions and function switches. Reset it only after confirmation and reconnect the phones.
+
 ###2026.12.28
 - Improved reliability of planned actions and the status shown on the settings page
 - Improved plugin removal
@@ -774,9 +778,9 @@ try {
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/VERSION" Mode="0644">
 <INLINE><![CDATA[
-2026.12.28
+2026.12.30
 ]]></INLINE>
-<SHA256>0c440f2fbdd48578b7899c2aa1692676ca7453199c4dd906ea43146f865d6b31</SHA256>
+<SHA256>ce976a4ef5e1c96e1f6d8fc11b68da5e83f27c4aed526c28559ea399bae4a248</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/event/stopping_svcs" Mode="0644">
 <INLINE><![CDATA[
@@ -1792,7 +1796,7 @@ final class Push
     public static function vapid(bool $orCopy = false): ?array
     {
         $key = stored('vapid.json', $orCopy);
-        if ($key !== null && (!is_string($key['private'] ?? null) || !is_string($key['public'] ?? null))) {
+        if ($key !== null && !WebPush::validKeyPair($key)) {
             throw new Failure('damaged', 'vapid.json');
         }
         return $key;
@@ -1814,9 +1818,63 @@ final class Push
     /** @return array<array> phones by id. PHP turns ids made of digits into numbers, so cast them before use. */
     public static function devices(bool $orCopy = false): array
     {
-        return array_filter(stored('devices.json', $orCopy) ?? [], fn ($device) => is_array($device)
-            && is_string($device['endpoint'] ?? null) && is_string($device['p256dh'] ?? null)
-            && is_string($device['auth'] ?? null) && isset(LEVELS[$device['level'] ?? '']));
+        $devices = stored('devices.json', $orCopy) ?? [];
+        foreach ($devices as $id => $device) {
+            if (preg_match('/^[0-9a-f]{16}$/D', (string)$id) !== 1 || !is_array($device)
+                || !is_string($device['name'] ?? null) || !is_string($device['endpoint'] ?? null)
+                || !is_string($device['p256dh'] ?? null) || !is_string($device['auth'] ?? null)
+                || !is_string($device['level'] ?? null) || !isset(LEVELS[$device['level']])) {
+                throw new Failure('damaged', 'devices.json');
+            }
+        }
+        return $devices;
+    }
+
+    /** The confirmed way out of corruption. Does nothing to a healthy configuration (or a missing boot drive). */
+    public static function resetDamaged(): void
+    {
+        // Same lock order as delivery. Do not leave queued messages for the old registrations.
+        withLock('deliver', function (): void {
+            withLock('config', function (): void {
+                $keyDamaged = $devicesDamaged = false;
+                try {
+                    self::vapid();
+                } catch (Failure $e) {
+                    if ($e->reason !== 'damaged') {
+                        throw $e;
+                    }
+                    $keyDamaged = true;
+                }
+                try {
+                    self::devices();
+                } catch (Failure $e) {
+                    if ($e->reason !== 'damaged') {
+                        throw $e;
+                    }
+                    $devicesDamaged = true;
+                }
+                if (!$keyDamaged && !$devicesDamaged) {
+                    return;
+                }
+                ensureConfigDir();
+                if (!is_writable(CONFIG_DIR)) {
+                    throw new Failure('storage', 'push configuration');
+                }
+                $key = $keyDamaged ? WebPush::createKey() : null;
+                foreach (self::queueFiles() as $file) {
+                    if (!@unlink($file) && is_file($file)) {
+                        throw new Failure('storage', 'push queue');
+                    }
+                }
+                withLock('results', fn () => writeJson(self::RESULTS_FILE, []));
+                store('devices.json', []);
+                // A new key invalidates every old subscription. Empty the device list before replacing it.
+                if ($key !== null) {
+                    store('vapid.json', $key);
+                }
+                logLine('damaged push configuration reset');
+            });
+        });
     }
 
     private static function changeDevices(callable $change): void
@@ -2157,7 +2215,7 @@ final class Push
     }
 }
 ]]></INLINE>
-<SHA256>a027e244127f54c7b24d92b6d3b29cf23ecdc6fae0af8e41d6bbc4e1d4667663</SHA256>
+<SHA256>8ac06ba71cf66c3af5f65bb00a163a27077bff57f7883d165337747d34bb3d10</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/Schedule.php" Mode="0644">
 <INLINE><![CDATA[
@@ -2518,16 +2576,16 @@ final class Schedule
             return false;
         }
         $began = hrtime(true);
-        withLock('tick', function () use ($time, $began): bool {
-            $zone = localZone();
-            // A container can take minutes, so the time moves on in between.
-            $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
-            $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
-            $power = array_filter($jobs, self::isPower(...));
-            if (self::isGoingDown($now())) {
-                return true;
+        $zone = localZone();
+        // A container can take minutes, so the time moves on in between.
+        $now = fn (): \DateTimeImmutable => (new \DateTimeImmutable('@' . ($time + intdiv(hrtime(true) - $began, 1000000000))))->setTimezone($zone);
+        // Announcements have their own lock. A later minute can announce while a preceding
+        // tick is still inside a container command, without acquiring the execution lock.
+        $announced = withLock('announce', function () use ($now): bool {
+            if (!self::isOn() || self::isGoingDown($now())) {
+                return false;
             }
-            // Announcements first, so that nothing can hold them up. Then the containers: after a shutdown nothing else would run.
+            $power = array_filter(self::jobs(), fn (array $job): bool => $job['enabled'] && self::isPower($job));
             foreach ($power as $id => $job) {
                 self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now) use ($job): void {
                     $left = $at->getTimestamp() - $now->getTimestamp();
@@ -2536,12 +2594,35 @@ final class Schedule
                     }
                 });
             }
+            return true;
+        }, false);
+        // Let the tick that is already announcing finish first. In particular, do not
+        // claim a due power action while its announcement is still being examined.
+        if ($announced !== true) {
+            return self::$hasFinished;
+        }
+        withLock('tick', function () use ($now): bool {
+            $jobs = array_filter(self::jobs(), fn (array $job): bool => $job['enabled']);
+            $power = array_filter($jobs, self::isPower(...));
+            if (self::isGoingDown($now())) {
+                return true;
+            }
+            // Single execution lock as before; containers always run before power actions.
             foreach (array_diff_key($jobs, $power) + $power as $id => $job) {
-                self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
-                    if ($at <= $now) {
-                        self::due($id, $at->format(self::KEY), $now);
-                    }
-                });
+                $execute = function () use ($id, $job, $now): void {
+                    self::attempt((string)$id, $job, $now(), function (string $id, \DateTimeImmutable $at, \DateTimeImmutable $now): void {
+                        if ($at <= $now) {
+                            self::due($id, $at->format(self::KEY), $now);
+                        }
+                    });
+                };
+                if (self::isPower($job)) {
+                    // A power action and an announcement must not race each other. If another tick
+                    // is announcing, do not consume this due time; the next minute may try again.
+                    withLock('announce', $execute, false);
+                } else {
+                    $execute();
+                }
                 if (self::isGoingDown($now())) {
                     break;
                 }
@@ -2749,15 +2830,21 @@ final class Schedule
                 return false;
             }
             clearstatcache();
-            if (array_diff($files(), $before)) {
-                return true;
+            // A container failure can now report at the same time as an announcement.
+            // Only our own archived notification counts, never another message with the same event.
+            foreach (array_diff($files(), $before) as $file) {
+                $notice = readIni($file);
+                if (($notice['event'] ?? '') === 'Raidboard' && ($notice['subject'] ?? '') === $subject
+                    && ($notice['description'] ?? '') === $text && ($notice['importance'] ?? '') === 'warning') {
+                    return true;
+                }
             }
         }
         return false;
     }
 }
 ]]></INLINE>
-<SHA256>4e73066896e5436f4004c2c64f1984a2e947d6bcbe8ffe4147a95763612217b4</SHA256>
+<SHA256>19ca7f631b25d7ada6cde616d580cf73e4577258f7cc79b6f9e9aa2ca8255fc1</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/Sensors.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3264,8 +3351,21 @@ final class View
             $html .= "<p class=\"orange-text\">$warning</p>";
         }
         $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('phones') . '</span></div>';
-        $devices = Push::devices();
-        if ($devices) {
+        // Push configuration is independent of plans and settings. Never hide them when it is damaged.
+        $devices = [];
+        $pushProblem = null;
+        try {
+            Push::vapid();
+            $devices = Push::devices();
+        } catch (\Throwable $failure) {
+            $pushProblem = $failure instanceof Failure ? $failure->reason : 'internal';
+        }
+        if ($pushProblem !== null) {
+            $html .= '<p class="red-text">' . t($pushProblem) . '</p>';
+            if ($pushProblem === 'damaged') {
+                $html .= '<p>' . $button('push_reset', 'push_reset', ['confirm' => '1']) . '</p>';
+            }
+        } elseif ($devices) {
             $html .= '<table class="unraid tablesorter"><thead><tr><td>' . t('phone') . '</td><td>' . t('from')
                 . '</td><td>' . t('last') . '</td><td></td></tr></thead><tbody>';
             foreach ($devices as $id => $device) {
@@ -3320,7 +3420,7 @@ final class View
         $config = json_encode([
             'csrf' => $csrf,
             'confirm' => ['remove' => plainT('confirm_remove'), 'plan_remove' => plainT('confirm_plan_remove'),
-                'plan_reset' => plainT('confirm_plan_reset')],
+                'plan_reset' => plainT('confirm_plan_reset'), 'push_reset' => plainT('confirm_push_reset')],
             'failed' => plainT('request_failed', '%s'),
             'sent' => plainT('sent'),
             'errors' => $errors,
@@ -3354,7 +3454,7 @@ final class View
     }
 }
 ]]></INLINE>
-<SHA256>4c1492bf3c51eb4883f66270286354e9c4be76dcde9d5ae577409cc2ece3ef41</SHA256>
+<SHA256>e91fcc1d1b1a2ceff2f18b13d810e93ed4529bd0d2ba638f5e8a481fbc39ce03</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/WebPush.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3404,6 +3504,22 @@ final class WebPush
             throw new Failure('crypto', 'create key');
         }
         return ['private' => $pem, 'public' => self::encode(self::rawPublicKey($key))];
+    }
+
+    /** The stored public point must belong to the stored P-256 private key, not another key. */
+    public static function validKeyPair(array $pair): bool
+    {
+        $private = $pair['private'] ?? null;
+        if (!is_string($private) || !is_string($pair['public'] ?? null)
+            || !preg_match('/^-----BEGIN (?:EC )?PRIVATE KEY-----\r?\n/', $private)) {
+            return false;
+        }
+        try {
+            $key = openssl_pkey_get_private($private);
+            return $key !== false && self::encode(self::rawPublicKey($key)) === $pair['public'];
+        } catch (Failure) {
+            return false;
+        }
     }
 
     private static function rawPublicKey(\OpenSSLAsymmetricKey $key): string
@@ -3545,7 +3661,7 @@ final class WebPush
     }
 }
 ]]></INLINE>
-<SHA256>50b69a4c5b2d0384b448fd4ed3335c317f0e89a3a4c32cc0aff81bd1002b62a8</SHA256>
+<SHA256>6ad5542f16cd8fa36f1379560ecbf5339dfb0f01bf4f4bb4911d90d464655e61</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/action.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3594,6 +3710,12 @@ try {
             break;
         case 'remove':
             $field('client') !== '' ? Push::remove(Push::deviceId($field('client'))) : Push::remove($field('id'));
+            break;
+        case 'push_reset':
+            if ($field('confirm') !== '1') {
+                throw new Failure('invalid', 'confirm');
+            }
+            Push::resetDamaged();
             break;
         case 'test':
             $id = $field('client') !== '' ? Push::deviceId($field('client')) : $field('id');
@@ -3655,7 +3777,7 @@ try {
     $answer(500, ['ok' => false, 'error' => 'internal']);
 }
 ]]></INLINE>
-<SHA256>b385b9c26b4d71aa64d462ecd9ca10f5b1319997887fe13dd91ae6185199ba1c</SHA256>
+<SHA256>aca7b0980148bcc108292827ea48c910d918eb8c233ee2f3d4d6fcbaca0ad067</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/texts.table.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3683,6 +3805,8 @@ return [
         'test' => 'Send test',
         'remove' => 'Remove',
         'confirm_remove' => 'Remove this phone?',
+        'push_reset' => 'Reset damaged phone configuration',
+        'confirm_push_reset' => 'Reset the damaged notification configuration? All registered phones will have to be connected again. Plans and other settings are retained.',
         'no_phones' => 'No phone is connected. Connect it in the Raidboard app.',
         'functions' => 'Functions',
         'push' => 'Instant messages',
@@ -3793,6 +3917,8 @@ return [
         'test' => 'Test senden',
         'remove' => 'Entfernen',
         'confirm_remove' => 'Dieses Handy entfernen?',
+        'push_reset' => 'Beschädigte Handy-Konfiguration zurücksetzen',
+        'confirm_push_reset' => 'Die beschädigte Benachrichtigungskonfiguration zurücksetzen? Alle angemeldeten Handys müssen neu verbunden werden. Pläne und andere Einstellungen bleiben erhalten.',
         'no_phones' => 'Kein Handy verbunden. Das geht in der Raidboard-App.',
         'functions' => 'Funktionen',
         'push' => 'Sofortmeldungen',
@@ -3903,6 +4029,8 @@ return [
         'test' => 'Enviar prueba',
         'remove' => 'Quitar',
         'confirm_remove' => '¿Quitar este teléfono?',
+        'push_reset' => 'Restablecer la configuración de teléfonos dañada',
+        'confirm_push_reset' => '¿Restablecer la configuración de notificaciones dañada? Habrá que volver a conectar todos los teléfonos registrados. Se conservan los planes y los demás ajustes.',
         'no_phones' => 'No hay ningún teléfono conectado. Conéctalo en la app Raidboard.',
         'functions' => 'Funciones',
         'push' => 'Mensajes instantáneos',
@@ -3998,7 +4126,7 @@ return [
     ],
 ];
 ]]></INLINE>
-<SHA256>c6a6814b39fe292ac59316fec23032ba59a34717977cc653561d396caeed6990</SHA256>
+<SHA256>39d80ca55093a5602b378393f959b2f62b70b139d96f1316a229279f5ada54d0</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/raidboard.cron" Mode="0644">
 <INLINE><![CDATA[
@@ -4256,19 +4384,19 @@ sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
 8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209  README.md
 a0a3343142ac2bccb2520df7c3d477f3f4148691084f53b309daaa6c87cdd5cd  Raidboard.page
 e100e035d5c45da03c78177ac63c2804809fe0e691c87baad53664549b9ceea0  RaidboardTile.page
-0c440f2fbdd48578b7899c2aa1692676ca7453199c4dd906ea43146f865d6b31  VERSION
+ce976a4ef5e1c96e1f6d8fc11b68da5e83f27c4aed526c28559ea399bae4a248  VERSION
 95e658eb2c590c06eb65ebaada93b4999dc522687df731fde4dc011842ea0e71  event/stopping_svcs
 3c791b15a568b3b26e230a2590e670fe871bf8c60ebc1c90cb6a83b6bec1f610  include/Collector.php
 8580ba2865207911fa187987996499e56ee156fe585276d4dd9503f8675393d0  include/Common.php
 8df73531db02452f1bff6bd03353b3890152d0437dc6195724817715b40abc33  include/History.php
-a027e244127f54c7b24d92b6d3b29cf23ecdc6fae0af8e41d6bbc4e1d4667663  include/Push.php
-4e73066896e5436f4004c2c64f1984a2e947d6bcbe8ffe4147a95763612217b4  include/Schedule.php
+8ac06ba71cf66c3af5f65bb00a163a27077bff57f7883d165337747d34bb3d10  include/Push.php
+19ca7f631b25d7ada6cde616d580cf73e4577258f7cc79b6f9e9aa2ca8255fc1  include/Schedule.php
 3edd976ea0d649c4bc78d2ad6b7be057a69495c234ed0561cb089cf93f810702  include/Sensors.php
 4fd29466ad2433c0ba9870bf1f27aa44efb9dc2e181a1bebb17bbbb960bf4943  include/Texts.php
-4c1492bf3c51eb4883f66270286354e9c4be76dcde9d5ae577409cc2ece3ef41  include/View.php
-50b69a4c5b2d0384b448fd4ed3335c317f0e89a3a4c32cc0aff81bd1002b62a8  include/WebPush.php
-b385b9c26b4d71aa64d462ecd9ca10f5b1319997887fe13dd91ae6185199ba1c  include/action.php
-c6a6814b39fe292ac59316fec23032ba59a34717977cc653561d396caeed6990  include/texts.table.php
+e91fcc1d1b1a2ceff2f18b13d810e93ed4529bd0d2ba638f5e8a481fbc39ce03  include/View.php
+6ad5542f16cd8fa36f1379560ecbf5339dfb0f01bf4f4bb4911d90d464655e61  include/WebPush.php
+aca7b0980148bcc108292827ea48c910d918eb8c233ee2f3d4d6fcbaca0ad067  include/action.php
+39d80ca55093a5602b378393f959b2f62b70b139d96f1316a229279f5ada54d0  include/texts.table.php
 1437f251ab95718c932d5f97017bd4b77cb43da25410ed1513e37a495002cec4  raidboard.cron
 cb2811a5ecf338ea27e8e47272f24051f2604769d8c2a17baea600d5d4e6a96f  scripts/agent.sh
 41757d3b9d0ba6c2aee4be381686ff8f1cd57dc82c6818f73505db3df785dc7c  scripts/collect
@@ -4330,7 +4458,7 @@ setsid bash -c '
   timeout 120 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect
 ' </dev/null >/dev/null 2>&1 &
 
-echo "Raidboard 2026.12.28 is installed. Settings: Settings > Raidboard"
+echo "Raidboard 2026.12.30 is installed. Settings: Settings > Raidboard"
 exit 0
 
 ]]></INLINE>
