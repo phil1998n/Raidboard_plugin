@@ -1,3 +1,7 @@
+###2026.12.30
+- Planned shutdown and restart announcements are sent even while a container action is still running. All execution safety checks remain in place.
+- A damaged notification device or key configuration no longer hides planned actions and function switches. Reset it only after confirmation and reconnect the phones.
+
 ###2026.12.28
 - Improved reliability of planned actions and the status shown on the settings page
 - Improved plugin removal
