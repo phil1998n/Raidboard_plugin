@@ -4,7 +4,7 @@
 
 English | [Deutsch](README.de.md) | [Español](README.es.md)
 
-Optional companion for the Android app [Raidboard](https://github.com/phil1998n/Raidboard). The app works without it.
+Optional companion for the app Raidboard for [iPhone](https://github.com/phil1998n/Raidboard/tree/ios) and [Android](https://github.com/phil1998n/Raidboard). The app works without it.
 
 [![Ko-fi](https://img.shields.io/badge/Ko--fi-support-FF5E5B?logo=kofi&logoColor=white)](https://ko-fi.com/phil1998n)
 
@@ -17,9 +17,9 @@ Optional companion for the Android app [Raidboard](https://github.com/phil1998n/
 
 <sub>The pictures show made-up data.</sub>
 
-> Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. **It needs the app from version 1.2 on: [download](https://github.com/phil1998n/Raidboard/releases/latest).** Older versions of the app ignore the plugin.
+> Tested in a replica with Unraid's original web interface (7.2 to 7.4) and in use on a real server with 7.4.1. **On Android it needs the app from version 1.2 on: [download](https://github.com/phil1998n/Raidboard/releases/latest).** Older versions of the app ignore the plugin.
 
-- **Instant messages:** passes Unraid's notifications on to the phone, encrypted from end to end
+- **Instant messages (Android):** passes Unraid's notifications on to the phone, encrypted from end to end
 - **SMART values** without waking a sleeping disk
 - **Available plugin updates**, as found by Unraid's own check
 - **History** of processor, memory, temperatures and used space for up to eight weeks
@@ -39,7 +39,7 @@ It opens no port, runs no permanent service and changes no file of Unraid. More 
    ```
 2. For instant messages, tick *Agents* under *Settings → Notification Settings*.
    Leave warnings switched on there, because a restart or shutdown is announced as a warning.
-3. Get the app [Raidboard](https://github.com/phil1998n/Raidboard), version 1.2 or newer, and connect it to your server. Everything the plugin adds is under *Settings → Raidboard plugin* in the app.
+3. Get the app [Raidboard](https://github.com/phil1998n/Raidboard), on Android version 1.2 or newer, and connect it to your server. Everything the plugin adds is under *Settings → Raidboard plugin* in the app.
 
 Requires Unraid 7.2 or newer. Unraid finds updates by itself. Installing over an older version keeps the settings, removing the plugin deletes them.
 
