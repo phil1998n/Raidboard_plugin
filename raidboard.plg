@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <!-- Raidboard plugin for Unraid. GPL-3.0-only. Built by build.py, do not edit. -->
-<PLUGIN name="raidboard" author="Philipp Niebler" version="2026.12.30" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
+<PLUGIN name="raidboard" author="Philipp Niebler" version="2027.01.02" pluginURL="https://raw.githubusercontent.com/phil1998n/Raidboard_plugin/main/raidboard.plg"
   launch="Settings/Raidboard" icon="raidboard.png" min="7.2.0"
   support="https://github.com/phil1998n/Raidboard_plugin/issues">
 
 <CHANGES><![CDATA[
+###2027.01.02
+- The settings page names the apps for iPhone and Android, and explains that the list only shows phones with instant messages, which work on Android so far
+
 ###2026.12.30
 - Planned shutdown and restart announcements are sent even while a container action is still running. All execution safety checks remain in place.
 - A damaged notification device or key configuration no longer hides planned actions and function switches. Reset it only after confirmation and reconnect the phones.
@@ -735,9 +738,9 @@ Public License instead of this License.  But first, please read
 <INLINE><![CDATA[
 **Raidboard**
 
-Optional companion for the Android app [Raidboard](https://github.com/phil1998n/Raidboard): instant messages, history, planned actions, fans, graphics cards and ZFS, SMART values without waking disks, available plugin updates and an optional announcement in the home network. Opens no port and runs no permanent service.
+Optional companion for the app [Raidboard](https://github.com/phil1998n/Raidboard) for iPhone and Android: instant messages, history, planned actions, fans, graphics cards and ZFS, SMART values without waking disks, available plugin updates and an optional announcement in the home network. Opens no port and runs no permanent service.
 ]]></INLINE>
-<SHA256>8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209</SHA256>
+<SHA256>a2b51f232f82b74d7976bc588d96afd0a2055243f6f93a844536101cb812282f</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/Raidboard.page" Mode="0644">
 <INLINE><![CDATA[
@@ -778,9 +781,9 @@ try {
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/VERSION" Mode="0644">
 <INLINE><![CDATA[
-2026.12.30
+2027.01.02
 ]]></INLINE>
-<SHA256>ce976a4ef5e1c96e1f6d8fc11b68da5e83f27c4aed526c28559ea399bae4a248</SHA256>
+<SHA256>28f8492f2901a66cd8af10c98ba3838c5961703ba0958bf812274e98589b5840</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/event/stopping_svcs" Mode="0644">
 <INLINE><![CDATA[
@@ -3350,7 +3353,7 @@ final class View
         if ($warning = self::warning($status)) {
             $html .= "<p class=\"orange-text\">$warning</p>";
         }
-        $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('phones') . '</span></div>';
+        $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('push_phones') . '</span></div>';
         // Push configuration is independent of plans and settings. Never hide them when it is damaged.
         $devices = [];
         $pushProblem = null;
@@ -3378,7 +3381,7 @@ final class View
         } else {
             $html .= '<p>' . t('no_phones') . '</p>';
         }
-        $html .= '<p>' . t('privacy') . '</p>';
+        $html .= '<p>' . t('iphone') . '</p><p>' . t('privacy') . '</p>';
 
         $html .= self::plans($button);
 
@@ -3454,7 +3457,7 @@ final class View
     }
 }
 ]]></INLINE>
-<SHA256>e91fcc1d1b1a2ceff2f18b13d810e93ed4529bd0d2ba638f5e8a481fbc39ce03</SHA256>
+<SHA256>f670701e02bbc6e0e564010e8b7462d9d4a3f2c39fe8821e59cf3a5a42cbd46d</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/include/WebPush.php" Mode="0644">
 <INLINE><![CDATA[
@@ -3790,7 +3793,7 @@ declare(strict_types=1);
 return [
     'en' => [
         'phones' => 'Phones',
-        'app_link' => 'Raidboard, the app for Android',
+        'app_link' => 'Raidboard, the app for iPhone and Android',
         'phone' => 'Phone',
         'from' => 'Messages from',
         'normal' => 'Notice',
@@ -3807,7 +3810,9 @@ return [
         'confirm_remove' => 'Remove this phone?',
         'push_reset' => 'Reset damaged phone configuration',
         'confirm_push_reset' => 'Reset the damaged notification configuration? All registered phones will have to be connected again. Plans and other settings are retained.',
-        'no_phones' => 'No phone is connected. Connect it in the Raidboard app.',
+        'push_phones' => 'Phones with instant messages',
+        'no_phones' => 'No phone is connected for instant messages. Connect it in the Raidboard app for Android.',
+        'iphone' => 'iPhones are not listed here, because instant messages only work on Android so far. The iPhone app can check for new warnings itself and use the other functions of the plugin.',
         'functions' => 'Functions',
         'push' => 'Instant messages',
         'smart' => 'SMART values',
@@ -3902,7 +3907,7 @@ return [
     ],
     'de' => [
         'phones' => 'Handys',
-        'app_link' => 'Raidboard, die App für Android',
+        'app_link' => 'Raidboard, die App für iPhone und Android',
         'phone' => 'Handy',
         'from' => 'Meldungen ab',
         'normal' => 'Hinweis',
@@ -3919,7 +3924,9 @@ return [
         'confirm_remove' => 'Dieses Handy entfernen?',
         'push_reset' => 'Beschädigte Handy-Konfiguration zurücksetzen',
         'confirm_push_reset' => 'Die beschädigte Benachrichtigungskonfiguration zurücksetzen? Alle angemeldeten Handys müssen neu verbunden werden. Pläne und andere Einstellungen bleiben erhalten.',
-        'no_phones' => 'Kein Handy verbunden. Das geht in der Raidboard-App.',
+        'push_phones' => 'Handys mit Sofortmeldungen',
+        'no_phones' => 'Kein Handy für Sofortmeldungen verbunden. Das geht in der Raidboard-App für Android.',
+        'iphone' => 'iPhones stehen hier nicht, denn Sofortmeldungen gibt es bisher nur unter Android. Die iPhone-App kann selbst nach neuen Warnungen fragen und die anderen Funktionen des Plugins nutzen.',
         'functions' => 'Funktionen',
         'push' => 'Sofortmeldungen',
         'smart' => 'SMART-Werte',
@@ -4014,7 +4021,7 @@ return [
     ],
     'es' => [
         'phones' => 'Teléfonos',
-        'app_link' => 'Raidboard, la app para Android',
+        'app_link' => 'Raidboard, la app para iPhone y Android',
         'phone' => 'Teléfono',
         'from' => 'Avisos desde',
         'normal' => 'Aviso',
@@ -4031,7 +4038,9 @@ return [
         'confirm_remove' => '¿Quitar este teléfono?',
         'push_reset' => 'Restablecer la configuración de teléfonos dañada',
         'confirm_push_reset' => '¿Restablecer la configuración de notificaciones dañada? Habrá que volver a conectar todos los teléfonos registrados. Se conservan los planes y los demás ajustes.',
-        'no_phones' => 'No hay ningún teléfono conectado. Conéctalo en la app Raidboard.',
+        'push_phones' => 'Teléfonos con mensajes instantáneos',
+        'no_phones' => 'No hay ningún teléfono conectado para mensajes instantáneos. Conéctalo en la app Raidboard para Android.',
+        'iphone' => 'Los iPhone no aparecen aquí, porque los mensajes instantáneos solo funcionan por ahora en Android. La app de iPhone puede comprobar por sí misma si hay advertencias nuevas y usar las demás funciones del plugin.',
         'functions' => 'Funciones',
         'push' => 'Mensajes instantáneos',
         'smart' => 'Valores SMART',
@@ -4126,7 +4135,7 @@ return [
     ],
 ];
 ]]></INLINE>
-<SHA256>39d80ca55093a5602b378393f959b2f62b70b139d96f1316a229279f5ada54d0</SHA256>
+<SHA256>0fa5a81b8c670a24a2bafbefdd9a4e0302330b59abd067edb4b0ba385b00532a</SHA256>
 </FILE>
 <FILE Name="/usr/local/raidboard-staging/raidboard.cron" Mode="0644">
 <INLINE><![CDATA[
@@ -4381,10 +4390,10 @@ fi
 cd "$staging" || fail "files are missing"
 sha256sum --quiet --strict -c - <<'SUMS' || fail "a file is damaged"
 605e9047a563c5c8396ffb18232aa4304ec56586aee537c45064c6fb425e44ad  LICENSE
-8a8ce96e5daa2b46c7cfb00095f82951c469b3b61e2e496f72fcc35a27511209  README.md
+a2b51f232f82b74d7976bc588d96afd0a2055243f6f93a844536101cb812282f  README.md
 a0a3343142ac2bccb2520df7c3d477f3f4148691084f53b309daaa6c87cdd5cd  Raidboard.page
 e100e035d5c45da03c78177ac63c2804809fe0e691c87baad53664549b9ceea0  RaidboardTile.page
-ce976a4ef5e1c96e1f6d8fc11b68da5e83f27c4aed526c28559ea399bae4a248  VERSION
+28f8492f2901a66cd8af10c98ba3838c5961703ba0958bf812274e98589b5840  VERSION
 95e658eb2c590c06eb65ebaada93b4999dc522687df731fde4dc011842ea0e71  event/stopping_svcs
 3c791b15a568b3b26e230a2590e670fe871bf8c60ebc1c90cb6a83b6bec1f610  include/Collector.php
 8580ba2865207911fa187987996499e56ee156fe585276d4dd9503f8675393d0  include/Common.php
@@ -4393,10 +4402,10 @@ ce976a4ef5e1c96e1f6d8fc11b68da5e83f27c4aed526c28559ea399bae4a248  VERSION
 19ca7f631b25d7ada6cde616d580cf73e4577258f7cc79b6f9e9aa2ca8255fc1  include/Schedule.php
 3edd976ea0d649c4bc78d2ad6b7be057a69495c234ed0561cb089cf93f810702  include/Sensors.php
 4fd29466ad2433c0ba9870bf1f27aa44efb9dc2e181a1bebb17bbbb960bf4943  include/Texts.php
-e91fcc1d1b1a2ceff2f18b13d810e93ed4529bd0d2ba638f5e8a481fbc39ce03  include/View.php
+f670701e02bbc6e0e564010e8b7462d9d4a3f2c39fe8821e59cf3a5a42cbd46d  include/View.php
 6ad5542f16cd8fa36f1379560ecbf5339dfb0f01bf4f4bb4911d90d464655e61  include/WebPush.php
 aca7b0980148bcc108292827ea48c910d918eb8c233ee2f3d4d6fcbaca0ad067  include/action.php
-39d80ca55093a5602b378393f959b2f62b70b139d96f1316a229279f5ada54d0  include/texts.table.php
+0fa5a81b8c670a24a2bafbefdd9a4e0302330b59abd067edb4b0ba385b00532a  include/texts.table.php
 1437f251ab95718c932d5f97017bd4b77cb43da25410ed1513e37a495002cec4  raidboard.cron
 cb2811a5ecf338ea27e8e47272f24051f2604769d8c2a17baea600d5d4e6a96f  scripts/agent.sh
 41757d3b9d0ba6c2aee4be381686ff8f1cd57dc82c6818f73505db3df785dc7c  scripts/collect
@@ -4458,7 +4467,7 @@ setsid bash -c '
   timeout 120 /usr/bin/php -q /usr/local/emhttp/plugins/raidboard/scripts/collect
 ' </dev/null >/dev/null 2>&1 &
 
-echo "Raidboard 2026.12.30 is installed. Settings: Settings > Raidboard"
+echo "Raidboard 2027.01.02 is installed. Settings: Settings > Raidboard"
 exit 0
 
 ]]></INLINE>

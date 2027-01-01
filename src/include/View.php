@@ -137,7 +137,7 @@ final class View
         if ($warning = self::warning($status)) {
             $html .= "<p class=\"orange-text\">$warning</p>";
         }
-        $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('phones') . '</span></div>';
+        $html .= '<div class="title"><span class="left"><i class="fa fa-mobile title"></i>' . t('push_phones') . '</span></div>';
         // Push configuration is independent of plans and settings. Never hide them when it is damaged.
         $devices = [];
         $pushProblem = null;
@@ -165,7 +165,7 @@ final class View
         } else {
             $html .= '<p>' . t('no_phones') . '</p>';
         }
-        $html .= '<p>' . t('privacy') . '</p>';
+        $html .= '<p>' . t('iphone') . '</p><p>' . t('privacy') . '</p>';
 
         $html .= self::plans($button);
 

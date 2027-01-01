@@ -1,3 +1,6 @@
+###2027.01.02
+- The settings page names the apps for iPhone and Android, and explains that the list only shows phones with instant messages, which work on Android so far
+
 ###2026.12.30
 - Planned shutdown and restart announcements are sent even while a container action is still running. All execution safety checks remain in place.
 - A damaged notification device or key configuration no longer hides planned actions and function switches. Reset it only after confirmation and reconnect the phones.
